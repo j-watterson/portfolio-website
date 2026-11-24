@@ -28,7 +28,7 @@ Division by zero in business ratios,https://jwatterson.com/writing/division-by-z
 Negative values in rate calculations,https://jwatterson.com/writing/negative-values-in-rate-calculations,published,practitioners,never
 Unit conversions in analytical models,https://jwatterson.com/writing/unit-conversions-in-analytical-models,published,practitioners,never
 Currency conversion dates in reporting,https://jwatterson.com/writing/currency-conversion-dates-in-reporting,published,practitioners,never
-Exchange-rate direction and inversion,,ready,practitioners,never
+Exchange-rate direction and inversion,https://jwatterson.com/writing/exchange-rate-direction-and-inversion,published,practitioners,never
 Percentage points versus percentage changes,https://jwatterson.com/writing/percentage-points-versus-percentage-changes,published,practitioners,never
 Approximate distinct counts and error bounds,https://jwatterson.com/writing/approximate-distinct-counts-and-error-bounds,published,practitioners,never
 Variance aggregation across partitions,https://jwatterson.com/writing/variance-aggregation-across-partitions,published,practitioners,never
@@ -38,15 +38,15 @@ Logarithmic scales in operational metrics,https://jwatterson.com/writing/logarit
 Sign conventions for debits and credits in data,https://jwatterson.com/writing/sign-conventions-for-debits-and-credits-in-data,published,practitioners,never
 Precision loss in identifier conversions,https://jwatterson.com/writing/precision-loss-in-identifier-conversions,published,practitioners,never
 Missing measurements versus measured zero,,ready,practitioners,never
-Event time versus processing time,,ready,practitioners,never
-UTC storage and local reporting boundaries,,ready,practitioners,never
+Event time versus processing time,https://jwatterson.com/writing/event-time-versus-processing-time,published,practitioners,never
+UTC storage and local reporting boundaries,https://jwatterson.com/writing/utc-storage-and-local-reporting-boundaries,published,practitioners,never
 Daylight-saving gaps and repeated hours,https://jwatterson.com/writing/daylight-saving-gaps-and-repeated-hours,published,practitioners,never
-Half-open time intervals,,ready,practitioners,never
+Half-open time intervals,https://jwatterson.com/writing/half-open-time-intervals,published,practitioners,never
 Business calendars in analytical models,https://jwatterson.com/writing/business-calendars-in-analytical-models,published,practitioners,never
-Fiscal calendars and reporting periods,,ready,practitioners,never
-ISO week years versus calendar years,,not written,practitioners,never
-Timestamp precision across system boundaries,,not written,practitioners,never
-Clock skew in distributed event logs,,not written,practitioners,never
+Fiscal calendars and reporting periods,https://jwatterson.com/writing/fiscal-calendars-and-reporting-periods,published,practitioners,never
+ISO week years versus calendar years,https://jwatterson.com/writing/iso-week-years-versus-calendar-years,published,practitioners,never
+Timestamp precision across system boundaries,,ready,practitioners,never
+Clock skew in distributed event logs,,ready,practitioners,never
 Late-arriving data in closed reporting periods,,not written,practitioners,never
 Effective time versus recorded time,,not written,practitioners,never
 Bitemporal data modeling,,not written,practitioners,never

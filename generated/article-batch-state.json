@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "phase": "active",
+  "phase": "finalized",
   "batchId": "batch_6b04fc281b58819086a4765519ecad76",
   "inputFileId": "file-T517WAkhUgUbcJKZHGM97h",
   "model": "gpt-5.5",
@@ -20,11 +20,37 @@
     "clock-skew-in-distributed-event-logs"
   ],
   "submittedAt": "2026-11-24T02:53:28.235Z",
-  "batchStatus": "validating",
-  "outputFileId": null,
+  "batchStatus": "completed",
+  "outputFileId": "file-LboNp8cE1v22Uootp5QQ17",
   "errorFileId": null,
-  "successfulCount": 0,
-  "failedCount": 0,
-  "publishedCount": 0,
-  "failures": []
+  "successfulCount": 10,
+  "failedCount": 4,
+  "publishedCount": 6,
+  "failures": [
+    {
+      "customId": "article-geometric-means-for-compounded-growth",
+      "code": "editorial_retry",
+      "message": "Editor cited a source absent from its search evidence"
+    },
+    {
+      "customId": "article-missing-measurements-versus-measured-zero",
+      "code": "editorial_retry",
+      "message": "Editor cited a source absent from its search evidence"
+    },
+    {
+      "customId": "article-timestamp-precision-across-system-boundaries",
+      "code": "editorial_retry",
+      "message": "Editor cited a source absent from its search evidence"
+    },
+    {
+      "customId": "article-clock-skew-in-distributed-event-logs",
+      "code": "editorial_retry",
+      "message": "Editor cited a source absent from its search evidence"
+    }
+  ],
+  "finalizedAt": "2026-11-24T05:07:45.001Z",
+  "automaticReview": true,
+  "retryCount": 4,
+  "reviewCount": 0,
+  "reviewSlugs": []
 }
