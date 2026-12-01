@@ -1,0 +1,1454 @@
+[
+  {
+    "slug": "geometric-means-for-compounded-growth",
+    "title": "Geometric means for compounded growth",
+    "primaryKeyword": "Geometric means for compounded growth",
+    "relatedKeywords": [
+      "Geometric means for compounded growth"
+    ],
+    "audience": "practitioners",
+    "updateFrequency": "never",
+    "intent": "How can practitioners identify cases where arithmetic averages misstate cumulative change?",
+    "format": "Guide",
+    "category": "Data Modeling",
+    "editorialBrief": {
+      "topic": "Geometric means for compounded growth",
+      "audience": "practitioners",
+      "update_frequency": "never",
+      "content_type": "durable",
+      "category": "Data Modeling",
+      "track": "Data Foundations",
+      "cluster": "numeric-correctness",
+      "primary_question": "How can practitioners identify cases where arithmetic averages misstate cumulative change?",
+      "scope": [
+        "Identify cases where arithmetic averages misstate cumulative change.",
+        "Numeric representation and aggregation; exclude tax or accounting advice."
+      ],
+      "exclusions": [
+        "Do not expand this into a general introduction to the entire category.",
+        "Do not repeat the Coldstart coverage listed in coldstart_coverage; link their background where useful.",
+        "Leave Numerical stability in variance calculations to /writing/numerical-stability-in-variance-calculations/; its separate outcome is: Compare cancellation-prone arithmetic with stable accumulation.",
+        "Leave Logarithmic scales in operational metrics to /writing/logarithmic-scales-in-operational-metrics/; its separate outcome is: Explain multiplicative variation without hiding zero or negative values.",
+        "Do not replace or retell the three existing in-progress portfolio notes.",
+        "Do not invent employment history, client stories, measurements, expert review, or first-person hands-on experience."
+      ],
+      "original_contribution": "Create numeric counterexamples and explicit calculation rules. Use it to identify cases where arithmetic averages misstate cumulative change.",
+      "prerequisites": [
+        "floating-point-error-in-financial-analytics"
+      ],
+      "secondary_keywords": [],
+      "source_urls": [
+        "https://www.itl.nist.gov/div898/software/dataplot/refman2/auxillar/geommean.htm",
+        "https://www.postgresql.org/docs/current/functions-aggregate.html",
+        "https://www.itl.nist.gov/div898/handbook/eda/section3/eda356.htm"
+      ],
+      "sources": [
+        {
+          "source_id": "nist-geometric",
+          "url": "https://www.itl.nist.gov/div898/software/dataplot/refman2/auxillar/geommean.htm",
+          "title": "Geometric Mean",
+          "accessed_at": "2026-09-22T20:49:12.905960+00:00"
+        },
+        {
+          "source_id": "pg-aggregate",
+          "url": "https://www.postgresql.org/docs/current/functions-aggregate.html",
+          "title": "PostgreSQL: Documentation: 18: 9.21. Aggregate Functions",
+          "accessed_at": "2026-09-22T16:34:30.057160+00:00"
+        },
+        {
+          "source_id": "nist-scale",
+          "url": "https://www.itl.nist.gov/div898/handbook/eda/section3/eda356.htm",
+          "title": "1.3.5.6. Measures of Scale",
+          "accessed_at": "2026-09-22T20:47:48.322923+00:00"
+        }
+      ],
+      "evidence_requirements": [
+        "Check the cited primary sources and the original scope before writing; a research lead is not proof of a new claim.",
+        "Use a clearly labeled hypothetical example. Do not invent customer results, personal experience, expert review, or test execution.",
+        "Work through the proposed example or decision framework and verify its assumptions and conclusions before publication."
+      ],
+      "distinctness_rationale": "The article is limited to this deliverable: Identify cases where arithmetic averages misstate cumulative change. Nearest legacy coverage is retained as background, not rewritten.",
+      "publication_order": 35,
+      "reviewed_distinctions": {},
+      "coldstart_coverage": [
+        {
+          "slug": "ai-ready-data-founder-framework",
+          "title": "AI-Ready Data: Founder Framework",
+          "score": 0.055,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "What AI-ready data means in a founder-run company",
+            "Start with the AI use case, not the architecture",
+            "The six-part founder framework for AI-ready data",
+            "Why migration is the best time to fix AI-readiness problems",
+            "How to tell whether a dataset is AI-ready",
+            "Common failure modes that make data not AI-ready",
+            "Governance does not have to mean bureaucracy",
+            "A practical 30-60-90 day plan for founders",
+            "What founders should not fully delegate"
+          ],
+          "has_article_body": true
+        },
+        {
+          "slug": "warehouse-first-analytics-founder-framework",
+          "title": "Warehouse First Analytics: Founder Framework",
+          "score": 0.05,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "What warehouse first analytics means",
+            "Why founders should care before the data team is large",
+            "The founder framework: five decisions before you build",
+            "What belongs in the warehouse first",
+            "What warehouse first analytics is not",
+            "The basic data modeling pattern",
+            "Example: a SaaS founder repairing conflicting revenue and usage metrics",
+            "Common failure modes",
+            "A readiness checklist for founders",
+            "A practical first 90 days",
+            "How to evaluate whether it is working",
+            "Founder rules for warehouse first analytics"
+          ],
+          "has_article_body": true
+        },
+        {
+          "slug": "bi-governance-founder-framework",
+          "title": "BI Governance: Founder Framework",
+          "score": 0.049,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "What BI Governance Means in a Founder-Led Company",
+            "Why Founders Should Care Before BI Gets Messy",
+            "The Founder Framework: Four Layers of BI Governance",
+            "Start With Metric Governance, Not Tool Permissions",
+            "Classify Dashboards by Trust Level",
+            "Use a Two-Owner Model for Important Metrics",
+            "Create Lightweight Change Control for Metrics That Matter",
+            "Common BI Governance Failure Modes",
+            "Minimum Viable BI Governance for an Early Company",
+            "How to Evaluate Whether BI Governance Is Working",
+            "A Practical Implementation Sequence",
+            "Founder Rules for BI Governance"
+          ],
+          "has_article_body": true
+        }
+      ],
+      "portfolio_context": "Technical education for practicing and aspiring data engineers. Use small, explicitly hypothetical retail-order or customer-event fixtures where useful. Do not claim Jon implemented or tested anything without supplied evidence.",
+      "cross_brand_boundary": "Coldstart and this portfolio share seed concepts, not article prose. Create a fresh example, explanation, and diagnostic outcome. Do not copy or lightly rewrite Coldstart articles.",
+      "seed_origin": {
+        "brand": "Coldstart",
+        "slug": "geometric-means-for-compounded-growth",
+        "snapshot_sha256": "07ea360d63d3b74952b290ee982fd3c3bec11622cdf1bdf932106a7823ea0020",
+        "adapted_on": "2026-09-23"
+      }
+    },
+    "sourceHash": "282b3478b259d4ca"
+  },
+  {
+    "slug": "missing-measurements-versus-measured-zero",
+    "title": "Missing measurements versus measured zero",
+    "primaryKeyword": "Missing measurements versus measured zero",
+    "relatedKeywords": [
+      "Missing measurements versus measured zero"
+    ],
+    "audience": "practitioners",
+    "updateFrequency": "never",
+    "intent": "How can practitioners keep unavailable observations distinct from real absence of activity?",
+    "format": "Guide",
+    "category": "Data Modeling",
+    "editorialBrief": {
+      "topic": "Missing measurements versus measured zero",
+      "audience": "practitioners",
+      "update_frequency": "never",
+      "content_type": "durable",
+      "category": "Data Modeling",
+      "track": "Data Foundations",
+      "cluster": "numeric-correctness",
+      "primary_question": "How can practitioners keep unavailable observations distinct from real absence of activity?",
+      "scope": [
+        "Keep unavailable observations distinct from real absence of activity.",
+        "Numeric representation and aggregation; exclude tax or accounting advice."
+      ],
+      "exclusions": [
+        "Do not expand this into a general introduction to the entire category.",
+        "Do not repeat the Coldstart coverage listed in coldstart_coverage; link their background where useful.",
+        "Leave Precision loss in identifier conversions to /writing/precision-loss-in-identifier-conversions/; its separate outcome is: Prevent long numeric identifiers from being rounded in transit.",
+        "Leave Sign conventions for debits and credits in data to /writing/sign-conventions-for-debits-and-credits-in-data/; its separate outcome is: Keep source sign semantics explicit during analytical transformations.",
+        "Do not replace or retell the three existing in-progress portfolio notes.",
+        "Do not invent employment history, client stories, measurements, expert review, or first-person hands-on experience."
+      ],
+      "original_contribution": "Create numeric counterexamples and explicit calculation rules. Use it to keep unavailable observations distinct from real absence of activity.",
+      "prerequisites": [
+        "floating-point-error-in-financial-analytics"
+      ],
+      "secondary_keywords": [],
+      "source_urls": [
+        "https://www.postgresql.org/docs/current/datatype-numeric.html",
+        "https://www.postgresql.org/docs/current/functions-aggregate.html",
+        "https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/realtime-fact-table/"
+      ],
+      "sources": [
+        {
+          "source_id": "pg-numeric",
+          "url": "https://www.postgresql.org/docs/current/datatype-numeric.html",
+          "title": "PostgreSQL: Documentation: 18: 8.1. Numeric Types",
+          "accessed_at": "2026-09-22T16:34:32.222891+00:00"
+        },
+        {
+          "source_id": "pg-aggregate",
+          "url": "https://www.postgresql.org/docs/current/functions-aggregate.html",
+          "title": "PostgreSQL: Documentation: 18: 9.21. Aggregate Functions",
+          "accessed_at": "2026-09-22T16:34:30.057160+00:00"
+        },
+        {
+          "source_id": "kimball-realtime-fact-table",
+          "url": "https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/realtime-fact-table/",
+          "title": "Real-Time Fact Tables | Kimball Dimensional Modeling Techniques",
+          "accessed_at": "2026-09-22T20:37:00.590510+00:00"
+        }
+      ],
+      "evidence_requirements": [
+        "Check the cited primary sources and the original scope before writing; a research lead is not proof of a new claim.",
+        "Use a clearly labeled hypothetical example. Do not invent customer results, personal experience, expert review, or test execution.",
+        "Work through the proposed example or decision framework and verify its assumptions and conclusions before publication."
+      ],
+      "distinctness_rationale": "The article is limited to this deliverable: Keep unavailable observations distinct from real absence of activity. Nearest legacy coverage is retained as background, not rewritten.",
+      "publication_order": 39,
+      "reviewed_distinctions": {},
+      "coldstart_coverage": [
+        {
+          "slug": "metric-definitions-reliability-field-note",
+          "title": "Metric Definitions: Reliability Field Note",
+          "score": 0.086,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "Field observation: the dashboard was not broken, the metric was undefined",
+            "What a useful metric definition includes",
+            "Why metric definitions fail in real data systems",
+            "Example: defining activation rate",
+            "A checklist for repairing an unreliable metric",
+            "How metric definitions connect to data modeling",
+            "Operator rules for dependable metric definitions",
+            "Where semantic layers help, and where they do not",
+            "A practical diagnostic for your next metric dispute"
+          ],
+          "has_article_body": true
+        },
+        {
+          "slug": "metric-definitions-operator-checklist",
+          "title": "Metric Definitions: Operator Checklist",
+          "score": 0.081,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "What a Metric Definition Must Do",
+            "Why Metric Definitions Break in Real Data Systems",
+            "The Metric Definitions Operator Checklist",
+            "A Minimum Viable Metric Definition Template",
+            "Example: Turning a Vague Metric Into an Operator-Ready Definition",
+            "Check the Grain Before You Debate the Formula",
+            "Define Time Rules Explicitly",
+            "Govern Metric Definitions Without Creating Bureaucracy",
+            "Where Metric Definitions Should Live",
+            "Review Questions Before Publishing a Metric",
+            "Maintain Definitions as the Business Changes"
+          ],
+          "has_article_body": true
+        },
+        {
+          "slug": "pipeline-freshness-operator-checklist",
+          "title": "Pipeline Freshness: Operator Checklist",
+          "score": 0.066,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "What pipeline freshness actually means",
+            "Why freshness breaks dashboard trust",
+            "Pipeline freshness operator checklist",
+            "Choose the right freshness measure",
+            "How to diagnose stale data without guessing",
+            "Freshness checks during migration",
+            "Common freshness failure modes",
+            "How to set useful freshness expectations",
+            "What to monitor first if you are starting from zero"
+          ],
+          "has_article_body": true
+        }
+      ],
+      "portfolio_context": "Technical education for practicing and aspiring data engineers. Use small, explicitly hypothetical retail-order or customer-event fixtures where useful. Do not claim Jon implemented or tested anything without supplied evidence.",
+      "cross_brand_boundary": "Coldstart and this portfolio share seed concepts, not article prose. Create a fresh example, explanation, and diagnostic outcome. Do not copy or lightly rewrite Coldstart articles.",
+      "seed_origin": {
+        "brand": "Coldstart",
+        "slug": "missing-measurements-versus-measured-zero",
+        "snapshot_sha256": "07ea360d63d3b74952b290ee982fd3c3bec11622cdf1bdf932106a7823ea0020",
+        "adapted_on": "2026-09-23"
+      }
+    },
+    "sourceHash": "f45fe9e1c48032be"
+  },
+  {
+    "slug": "timestamp-precision-across-system-boundaries",
+    "title": "Timestamp precision across system boundaries",
+    "primaryKeyword": "Timestamp precision across system boundaries",
+    "relatedKeywords": [
+      "Timestamp precision across system boundaries"
+    ],
+    "audience": "practitioners",
+    "updateFrequency": "never",
+    "intent": "How can practitioners quantify ordering ambiguity caused by truncated fractional seconds?",
+    "format": "Guide",
+    "category": "Data Modeling",
+    "editorialBrief": {
+      "topic": "Timestamp precision across system boundaries",
+      "audience": "practitioners",
+      "update_frequency": "never",
+      "content_type": "durable",
+      "category": "Data Modeling",
+      "track": "Data Foundations",
+      "cluster": "time-correctness",
+      "primary_question": "How can practitioners quantify ordering ambiguity caused by truncated fractional seconds?",
+      "scope": [
+        "Quantify ordering ambiguity caused by truncated fractional seconds.",
+        "Time semantics; avoid duplicating orchestration scheduling procedures."
+      ],
+      "exclusions": [
+        "Do not expand this into a general introduction to the entire category.",
+        "Do not repeat the Coldstart coverage listed in coldstart_coverage; link their background where useful.",
+        "Leave ISO week years versus calendar years to /writing/iso-week-years-versus-calendar-years/; its separate outcome is: Explain year-boundary surprises in weekly groupings.",
+        "Leave Clock skew in distributed event logs to /writing/clock-skew-in-distributed-event-logs/; its separate outcome is: Separate clock disagreement from genuine event reordering.",
+        "Do not replace or retell the three existing in-progress portfolio notes.",
+        "Do not invent employment history, client stories, measurements, expert review, or first-person hands-on experience."
+      ],
+      "original_contribution": "Create a timestamped event fixture spanning troublesome boundaries. Use it to quantify ordering ambiguity caused by truncated fractional seconds.",
+      "prerequisites": [
+        "event-time-versus-processing-time"
+      ],
+      "secondary_keywords": [],
+      "source_urls": [
+        "https://www.postgresql.org/docs/current/datatype-datetime.html",
+        "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html",
+        "https://www.postgresql.org/docs/current/tutorial-window.html"
+      ],
+      "sources": [
+        {
+          "source_id": "pg-datetime",
+          "url": "https://www.postgresql.org/docs/current/datatype-datetime.html",
+          "title": "PostgreSQL: Documentation: 18: 8.5. Date/Time Types",
+          "accessed_at": "2026-09-22T16:34:32.696844+00:00"
+        },
+        {
+          "source_id": "spark-streaming",
+          "url": "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html",
+          "title": "Structured Streaming Programming Guide - Spark 4.2.0 Documentation",
+          "accessed_at": "2026-09-22T16:34:41.031424+00:00"
+        },
+        {
+          "source_id": "pg-window",
+          "url": "https://www.postgresql.org/docs/current/tutorial-window.html",
+          "title": "PostgreSQL: Documentation: 18: 3.5. Window Functions",
+          "accessed_at": "2026-09-22T16:34:29.736052+00:00"
+        }
+      ],
+      "evidence_requirements": [
+        "Check the cited primary sources and the original scope before writing; a research lead is not proof of a new claim.",
+        "Use a clearly labeled hypothetical example. Do not invent customer results, personal experience, expert review, or test execution.",
+        "Work through the proposed example or decision framework and verify its assumptions and conclusions before publication."
+      ],
+      "distinctness_rationale": "The article is limited to this deliverable: Quantify ordering ambiguity caused by truncated fractional seconds. Nearest legacy coverage is retained as background, not rewritten.",
+      "publication_order": 47,
+      "reviewed_distinctions": {},
+      "coldstart_coverage": [
+        {
+          "slug": "ai-ready-data-foundation",
+          "title": "AI-Ready Data Starts Before the AI Project",
+          "score": 0.075,
+          "files": [
+            "generated/review/first-six-rewrite-source.json"
+          ],
+          "section_headings": [
+            "AI needs context, not just access",
+            "Governance sets the working boundary",
+            "Business-ready models reduce ambiguity"
+          ],
+          "has_article_body": true
+        },
+        {
+          "slug": "source-system-drift-founder-framework",
+          "title": "Source System Drift: Founder Framework",
+          "score": 0.065,
+          "files": [
+            "generated/review/topic-map.json"
+          ],
+          "section_headings": [],
+          "has_article_body": false
+        },
+        {
+          "slug": "source-system-drift-common-mistake",
+          "title": "Source System Drift: Common Mistake",
+          "score": 0.062,
+          "files": [
+            "generated/review/topic-map.json"
+          ],
+          "section_headings": [],
+          "has_article_body": false
+        }
+      ],
+      "portfolio_context": "Technical education for practicing and aspiring data engineers. Use small, explicitly hypothetical retail-order or customer-event fixtures where useful. Do not claim Jon implemented or tested anything without supplied evidence.",
+      "cross_brand_boundary": "Coldstart and this portfolio share seed concepts, not article prose. Create a fresh example, explanation, and diagnostic outcome. Do not copy or lightly rewrite Coldstart articles.",
+      "seed_origin": {
+        "brand": "Coldstart",
+        "slug": "timestamp-precision-across-system-boundaries",
+        "snapshot_sha256": "07ea360d63d3b74952b290ee982fd3c3bec11622cdf1bdf932106a7823ea0020",
+        "adapted_on": "2026-09-23"
+      }
+    },
+    "sourceHash": "0251ffdb48fdd8ce"
+  },
+  {
+    "slug": "clock-skew-in-distributed-event-logs",
+    "title": "Clock skew in distributed event logs",
+    "primaryKeyword": "Clock skew in distributed event logs",
+    "relatedKeywords": [
+      "Clock skew in distributed event logs"
+    ],
+    "audience": "practitioners",
+    "updateFrequency": "never",
+    "intent": "How can practitioners separate clock disagreement from genuine event reordering?",
+    "format": "Guide",
+    "category": "Data Modeling",
+    "editorialBrief": {
+      "topic": "Clock skew in distributed event logs",
+      "audience": "practitioners",
+      "update_frequency": "never",
+      "content_type": "durable",
+      "category": "Data Modeling",
+      "track": "Data Foundations",
+      "cluster": "time-correctness",
+      "primary_question": "How can practitioners separate clock disagreement from genuine event reordering?",
+      "scope": [
+        "Separate clock disagreement from genuine event reordering.",
+        "Time semantics; avoid duplicating orchestration scheduling procedures."
+      ],
+      "exclusions": [
+        "Do not expand this into a general introduction to the entire category.",
+        "Do not repeat the Coldstart coverage listed in coldstart_coverage; link their background where useful.",
+        "Leave Timestamp precision across system boundaries to /writing/timestamp-precision-across-system-boundaries/; its separate outcome is: Quantify ordering ambiguity caused by truncated fractional seconds.",
+        "Leave Late-arriving data in closed reporting periods to /writing/late-arriving-data-in-closed-reporting-periods/; its separate outcome is: Define correction windows and revised totals explicitly.",
+        "Do not replace or retell the three existing in-progress portfolio notes.",
+        "Do not invent employment history, client stories, measurements, expert review, or first-person hands-on experience."
+      ],
+      "original_contribution": "Create a timestamped event fixture spanning troublesome boundaries. Use it to separate clock disagreement from genuine event reordering.",
+      "prerequisites": [
+        "event-time-versus-processing-time"
+      ],
+      "secondary_keywords": [],
+      "source_urls": [
+        "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html",
+        "https://www.postgresql.org/docs/current/tutorial-window.html",
+        "https://www.postgresql.org/docs/current/datatype-datetime.html"
+      ],
+      "sources": [
+        {
+          "source_id": "spark-streaming",
+          "url": "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html",
+          "title": "Structured Streaming Programming Guide - Spark 4.2.0 Documentation",
+          "accessed_at": "2026-09-22T16:34:41.031424+00:00"
+        },
+        {
+          "source_id": "pg-window",
+          "url": "https://www.postgresql.org/docs/current/tutorial-window.html",
+          "title": "PostgreSQL: Documentation: 18: 3.5. Window Functions",
+          "accessed_at": "2026-09-22T16:34:29.736052+00:00"
+        },
+        {
+          "source_id": "pg-datetime",
+          "url": "https://www.postgresql.org/docs/current/datatype-datetime.html",
+          "title": "PostgreSQL: Documentation: 18: 8.5. Date/Time Types",
+          "accessed_at": "2026-09-22T16:34:32.696844+00:00"
+        }
+      ],
+      "evidence_requirements": [
+        "Check the cited primary sources and the original scope before writing; a research lead is not proof of a new claim.",
+        "Use a clearly labeled hypothetical example. Do not invent customer results, personal experience, expert review, or test execution.",
+        "Work through the proposed example or decision framework and verify its assumptions and conclusions before publication."
+      ],
+      "distinctness_rationale": "The article is limited to this deliverable: Separate clock disagreement from genuine event reordering. Nearest legacy coverage is retained as background, not rewritten.",
+      "publication_order": 48,
+      "reviewed_distinctions": {},
+      "coldstart_coverage": [
+        {
+          "slug": "pipeline-freshness-reliability-field-note",
+          "title": "Pipeline Freshness: Reliability Field Note",
+          "score": 0.066,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "Field note: the dashboard was correct, but late",
+            "What pipeline freshness actually means",
+            "Why freshness breaks during migration",
+            "Freshness is different from correctness",
+            "Define freshness from the business workflow backward",
+            "Diagnose where freshness is lost",
+            "Monitor the right timestamps",
+            "Alert on user impact, not every delay",
+            "Repair patterns that improve freshness",
+            "Beginner checklist for pipeline freshness"
+          ],
+          "has_article_body": true
+        },
+        {
+          "slug": "pipeline-freshness-founder-framework",
+          "title": "Pipeline Freshness: Founder Framework",
+          "score": 0.057,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "What pipeline freshness actually means",
+            "Why founders should care before the data team is large",
+            "The founder framework: freshness follows business risk",
+            "Define freshness expectations by use case, not by warehouse table",
+            "Common pipeline freshness failure modes",
+            "How to measure pipeline freshness without overbuilding",
+            "Alert on broken promises, not every late job",
+            "Why freshness matters for AI-ready data",
+            "A simple 30-day repair plan for stale pipelines",
+            "Diagnostic questions for founders and operators"
+          ],
+          "has_article_body": true
+        },
+        {
+          "slug": "orchestration-reliability-field-note",
+          "title": "Orchestration: Reliability Field Note",
+          "score": 0.055,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "Field situation: the dashboard is late, but no one knows why",
+            "What orchestration means in a data system",
+            "Scheduling is not the same as orchestration",
+            "A practical reliability model for orchestration",
+            "Common orchestration failure modes",
+            "Operator checklist: what good orchestration should make obvious",
+            "Example: a daily revenue dashboard workflow",
+            "How to evaluate orchestration tools without overbuying",
+            "A sane implementation sequence",
+            "Diagnostic questions before you change the system"
+          ],
+          "has_article_body": true
+        }
+      ],
+      "portfolio_context": "Technical education for practicing and aspiring data engineers. Use small, explicitly hypothetical retail-order or customer-event fixtures where useful. Do not claim Jon implemented or tested anything without supplied evidence.",
+      "cross_brand_boundary": "Coldstart and this portfolio share seed concepts, not article prose. Create a fresh example, explanation, and diagnostic outcome. Do not copy or lightly rewrite Coldstart articles.",
+      "seed_origin": {
+        "brand": "Coldstart",
+        "slug": "clock-skew-in-distributed-event-logs",
+        "snapshot_sha256": "07ea360d63d3b74952b290ee982fd3c3bec11622cdf1bdf932106a7823ea0020",
+        "adapted_on": "2026-09-23"
+      }
+    },
+    "sourceHash": "3f749123aa3f02d1"
+  },
+  {
+    "slug": "late-arriving-data-in-closed-reporting-periods",
+    "title": "Late-arriving data in closed reporting periods",
+    "primaryKeyword": "Late-arriving data in closed reporting periods",
+    "relatedKeywords": [
+      "Late-arriving data in closed reporting periods"
+    ],
+    "audience": "practitioners",
+    "updateFrequency": "never",
+    "intent": "How can practitioners define correction windows and revised totals explicitly?",
+    "format": "Guide",
+    "category": "Data Modeling",
+    "editorialBrief": {
+      "topic": "Late-arriving data in closed reporting periods",
+      "audience": "practitioners",
+      "update_frequency": "never",
+      "content_type": "durable",
+      "category": "Data Modeling",
+      "track": "Data Foundations",
+      "cluster": "time-correctness",
+      "primary_question": "How can practitioners define correction windows and revised totals explicitly?",
+      "scope": [
+        "Define correction windows and revised totals explicitly.",
+        "Time semantics; avoid duplicating orchestration scheduling procedures."
+      ],
+      "exclusions": [
+        "Do not expand this into a general introduction to the entire category.",
+        "Do not repeat the Coldstart coverage listed in coldstart_coverage; link their background where useful.",
+        "Leave Clock skew in distributed event logs to /writing/clock-skew-in-distributed-event-logs/; its separate outcome is: Separate clock disagreement from genuine event reordering.",
+        "Leave Effective time versus recorded time to /writing/effective-time-versus-recorded-time/; its separate outcome is: Distinguish when a fact was true from when it became known.",
+        "Do not replace or retell the three existing in-progress portfolio notes.",
+        "Do not invent employment history, client stories, measurements, expert review, or first-person hands-on experience."
+      ],
+      "original_contribution": "Create a timestamped event fixture spanning troublesome boundaries. Use it to define correction windows and revised totals explicitly.",
+      "prerequisites": [
+        "event-time-versus-processing-time"
+      ],
+      "secondary_keywords": [],
+      "source_urls": [
+        "https://www.postgresql.org/docs/current/tutorial-window.html",
+        "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html",
+        "https://www.postgresql.org/docs/current/datatype-datetime.html"
+      ],
+      "sources": [
+        {
+          "source_id": "pg-window",
+          "url": "https://www.postgresql.org/docs/current/tutorial-window.html",
+          "title": "PostgreSQL: Documentation: 18: 3.5. Window Functions",
+          "accessed_at": "2026-09-22T16:34:29.736052+00:00"
+        },
+        {
+          "source_id": "spark-streaming",
+          "url": "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html",
+          "title": "Structured Streaming Programming Guide - Spark 4.2.0 Documentation",
+          "accessed_at": "2026-09-22T16:34:41.031424+00:00"
+        },
+        {
+          "source_id": "pg-datetime",
+          "url": "https://www.postgresql.org/docs/current/datatype-datetime.html",
+          "title": "PostgreSQL: Documentation: 18: 8.5. Date/Time Types",
+          "accessed_at": "2026-09-22T16:34:32.696844+00:00"
+        }
+      ],
+      "evidence_requirements": [
+        "Check the cited primary sources and the original scope before writing; a research lead is not proof of a new claim.",
+        "Use a clearly labeled hypothetical example. Do not invent customer results, personal experience, expert review, or test execution.",
+        "Work through the proposed example or decision framework and verify its assumptions and conclusions before publication."
+      ],
+      "distinctness_rationale": "The article is limited to this deliverable: Define correction windows and revised totals explicitly. Nearest legacy coverage is retained as background, not rewritten.",
+      "publication_order": 49,
+      "reviewed_distinctions": {},
+      "coldstart_coverage": [
+        {
+          "slug": "migration-without-breaking-reporting",
+          "title": "Data Migration Without Breaking Reporting",
+          "score": 0.098,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/rewritten-first-six-articles.json"
+          ],
+          "section_headings": [
+            "Define migration success as reporting trust, not tool replacement",
+            "Inventory the reporting surface before moving data",
+            "Classify reports by cutover risk",
+            "Map metric definitions before comparing numbers",
+            "Run old and new reporting side by side",
+            "Protect historical reporting with planned backfills",
+            "Use a controlled parallel run, not an indefinite shadow system",
+            "Cut over with owners, communication, and rollback criteria",
+            "Monitor the new reporting system after cutover"
+          ],
+          "has_article_body": true
+        },
+        {
+          "slug": "revenue-reporting-migration-playbook",
+          "title": "Revenue Reporting: Migration Playbook",
+          "score": 0.097,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "What revenue reporting actually covers",
+            "When revenue reporting needs a migration",
+            "Step 1: Define the reporting boundary",
+            "Step 2: Choose the revenue grain",
+            "Step 3: Create metric contracts before dashboards",
+            "Step 4: Migrate in controlled phases",
+            "Step 5: Reconcile differences instead of chasing perfect matches",
+            "Step 6: Design the dashboard for trust, not decoration",
+            "Step 7: Add controls and ownership",
+            "Step 8: Launch with a cutover plan",
+            "Common failure modes in revenue reporting migrations",
+            "Beginner checklist for a revenue reporting migration"
+          ],
+          "has_article_body": true
+        },
+        {
+          "slug": "dashboard-trust-operator-checklist",
+          "title": "Dashboard Trust: Operator Checklist",
+          "score": 0.096,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "What dashboard trust actually means",
+            "1. Name the decision and the audience",
+            "2. Verify metric definitions before checking visuals",
+            "3. Trace the dashboard back to source systems",
+            "4. Check freshness against the decision cadence",
+            "5. Reconcile key numbers to trusted references",
+            "6. Add tests where dashboard failure would hurt",
+            "7. Confirm the dashboard explains itself",
+            "8. Assign ownership and control changes",
+            "9. Make access match the data sensitivity",
+            "10. Define what happens when a dashboard is wrong",
+            "A simple dashboard trust scorecard",
+            "Common dashboard trust failure modes",
+            "How to prioritize dashboard repairs"
+          ],
+          "has_article_body": true
+        }
+      ],
+      "portfolio_context": "Technical education for practicing and aspiring data engineers. Use small, explicitly hypothetical retail-order or customer-event fixtures where useful. Do not claim Jon implemented or tested anything without supplied evidence.",
+      "cross_brand_boundary": "Coldstart and this portfolio share seed concepts, not article prose. Create a fresh example, explanation, and diagnostic outcome. Do not copy or lightly rewrite Coldstart articles.",
+      "seed_origin": {
+        "brand": "Coldstart",
+        "slug": "late-arriving-data-in-closed-reporting-periods",
+        "snapshot_sha256": "07ea360d63d3b74952b290ee982fd3c3bec11622cdf1bdf932106a7823ea0020",
+        "adapted_on": "2026-09-23"
+      }
+    },
+    "sourceHash": "5fc97375e8cdf1d9"
+  },
+  {
+    "slug": "effective-time-versus-recorded-time",
+    "title": "Effective time versus recorded time",
+    "primaryKeyword": "Effective time versus recorded time",
+    "relatedKeywords": [
+      "Effective time versus recorded time"
+    ],
+    "audience": "practitioners",
+    "updateFrequency": "never",
+    "intent": "How can practitioners distinguish when a fact was true from when it became known?",
+    "format": "Guide",
+    "category": "Data Modeling",
+    "editorialBrief": {
+      "topic": "Effective time versus recorded time",
+      "audience": "practitioners",
+      "update_frequency": "never",
+      "content_type": "durable",
+      "category": "Data Modeling",
+      "track": "Data Foundations",
+      "cluster": "time-correctness",
+      "primary_question": "How can practitioners distinguish when a fact was true from when it became known?",
+      "scope": [
+        "Distinguish when a fact was true from when it became known.",
+        "Time semantics; avoid duplicating orchestration scheduling procedures."
+      ],
+      "exclusions": [
+        "Do not expand this into a general introduction to the entire category.",
+        "Do not repeat the Coldstart coverage listed in coldstart_coverage; link their background where useful.",
+        "Leave Late-arriving data in closed reporting periods to /writing/late-arriving-data-in-closed-reporting-periods/; its separate outcome is: Define correction windows and revised totals explicitly.",
+        "Leave Bitemporal data modeling to /writing/bitemporal-data-modeling/; its separate outcome is: Represent corrections to previously recorded historical knowledge.",
+        "Do not replace or retell the three existing in-progress portfolio notes.",
+        "Do not invent employment history, client stories, measurements, expert review, or first-person hands-on experience."
+      ],
+      "original_contribution": "Create a timestamped event fixture spanning troublesome boundaries. Use it to distinguish when a fact was true from when it became known.",
+      "prerequisites": [
+        "event-time-versus-processing-time"
+      ],
+      "secondary_keywords": [],
+      "source_urls": [
+        "https://www.postgresql.org/docs/current/datatype-datetime.html",
+        "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html",
+        "https://www.postgresql.org/docs/current/tutorial-window.html"
+      ],
+      "sources": [
+        {
+          "source_id": "pg-datetime",
+          "url": "https://www.postgresql.org/docs/current/datatype-datetime.html",
+          "title": "PostgreSQL: Documentation: 18: 8.5. Date/Time Types",
+          "accessed_at": "2026-09-22T16:34:32.696844+00:00"
+        },
+        {
+          "source_id": "spark-streaming",
+          "url": "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html",
+          "title": "Structured Streaming Programming Guide - Spark 4.2.0 Documentation",
+          "accessed_at": "2026-09-22T16:34:41.031424+00:00"
+        },
+        {
+          "source_id": "pg-window",
+          "url": "https://www.postgresql.org/docs/current/tutorial-window.html",
+          "title": "PostgreSQL: Documentation: 18: 3.5. Window Functions",
+          "accessed_at": "2026-09-22T16:34:29.736052+00:00"
+        }
+      ],
+      "evidence_requirements": [
+        "Check the cited primary sources and the original scope before writing; a research lead is not proof of a new claim.",
+        "Use a clearly labeled hypothetical example. Do not invent customer results, personal experience, expert review, or test execution.",
+        "Work through the proposed example or decision framework and verify its assumptions and conclusions before publication."
+      ],
+      "distinctness_rationale": "The article is limited to this deliverable: Distinguish when a fact was true from when it became known. Nearest legacy coverage is retained as background, not rewritten.",
+      "publication_order": 50,
+      "reviewed_distinctions": {},
+      "coldstart_coverage": [
+        {
+          "slug": "ai-ready-data-operator-checklist",
+          "title": "AI-Ready Data: Operator Checklist",
+          "score": 0.101,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "What AI-ready data means in practice",
+            "The AI-ready data checklist",
+            "Start with a real AI use case, not a platform decision",
+            "Model the core business entities before adding AI",
+            "Make grain and history explicit",
+            "Fix identifiers before trusting generated answers",
+            "Define quality thresholds by risk",
+            "Document business meaning where AI will rely on it",
+            "Control sensitive data before it enters AI workflows",
+            "Prepare documents and unstructured data for retrieval",
+            "Evaluate outputs against known examples",
+            "Monitor data and workflow drift after launch",
+            "Common failure modes that make data not AI-ready",
+            "A practical first 30 days for AI-ready data"
+          ],
+          "has_article_body": true
+        },
+        {
+          "slug": "pipeline-freshness-reliability-field-note",
+          "title": "Pipeline Freshness: Reliability Field Note",
+          "score": 0.1,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "Field note: the dashboard was correct, but late",
+            "What pipeline freshness actually means",
+            "Why freshness breaks during migration",
+            "Freshness is different from correctness",
+            "Define freshness from the business workflow backward",
+            "Diagnose where freshness is lost",
+            "Monitor the right timestamps",
+            "Alert on user impact, not every delay",
+            "Repair patterns that improve freshness",
+            "Beginner checklist for pipeline freshness"
+          ],
+          "has_article_body": true
+        },
+        {
+          "slug": "customer-data-modeling-migration-playbook",
+          "title": "Customer Data Modeling: Migration Playbook",
+          "score": 0.095,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "Why Customer Data Modeling Matters in a Migration",
+            "Start With the Business Definition of Customer",
+            "Map Source Systems Before Designing the Target Model",
+            "Design the Customer Identity Layer",
+            "Separate Current State From History",
+            "Choose the Right Grain for Customer Metrics",
+            "Build the Target Model in Layers",
+            "Run the Migration in Parallel Before Cutover",
+            "Common Failure Modes in Customer Data Modeling Migrations",
+            "Customer Data Modeling Migration Checklist",
+            "What Good Looks Like After the Migration"
+          ],
+          "has_article_body": true
+        }
+      ],
+      "portfolio_context": "Technical education for practicing and aspiring data engineers. Use small, explicitly hypothetical retail-order or customer-event fixtures where useful. Do not claim Jon implemented or tested anything without supplied evidence.",
+      "cross_brand_boundary": "Coldstart and this portfolio share seed concepts, not article prose. Create a fresh example, explanation, and diagnostic outcome. Do not copy or lightly rewrite Coldstart articles.",
+      "seed_origin": {
+        "brand": "Coldstart",
+        "slug": "effective-time-versus-recorded-time",
+        "snapshot_sha256": "07ea360d63d3b74952b290ee982fd3c3bec11622cdf1bdf932106a7823ea0020",
+        "adapted_on": "2026-09-23"
+      }
+    },
+    "sourceHash": "c291241e92a1f2b0"
+  },
+  {
+    "slug": "bitemporal-data-modeling",
+    "title": "Bitemporal data modeling",
+    "primaryKeyword": "Bitemporal data modeling",
+    "relatedKeywords": [
+      "Bitemporal data modeling",
+      "valid time and transaction time",
+      "bitemporal history"
+    ],
+    "audience": "practitioners",
+    "updateFrequency": "never",
+    "intent": "How can practitioners represent corrections to previously recorded historical knowledge?",
+    "format": "Guide",
+    "category": "Data Modeling",
+    "editorialBrief": {
+      "topic": "Bitemporal data modeling",
+      "audience": "practitioners",
+      "update_frequency": "never",
+      "content_type": "durable",
+      "category": "Data Modeling",
+      "track": "Data Foundations",
+      "cluster": "time-correctness",
+      "primary_question": "How can practitioners represent corrections to previously recorded historical knowledge?",
+      "scope": [
+        "Represent corrections to previously recorded historical knowledge.",
+        "Time semantics; avoid duplicating orchestration scheduling procedures."
+      ],
+      "exclusions": [
+        "Do not expand this into a general introduction to the entire category.",
+        "Do not repeat the Coldstart coverage listed in coldstart_coverage; link their background where useful.",
+        "Leave Effective time versus recorded time to /writing/effective-time-versus-recorded-time/; its separate outcome is: Distinguish when a fact was true from when it became known.",
+        "Leave Time-zone identifiers versus fixed offsets to /writing/time-zone-identifiers-versus-fixed-offsets/; its separate outcome is: Preserve regional rules needed to interpret future local times.",
+        "Do not replace or retell the three existing in-progress portfolio notes.",
+        "Do not invent employment history, client stories, measurements, expert review, or first-person hands-on experience."
+      ],
+      "original_contribution": "Create a timestamped event fixture spanning troublesome boundaries. Use it to represent corrections to previously recorded historical knowledge.",
+      "prerequisites": [
+        "event-time-versus-processing-time"
+      ],
+      "secondary_keywords": [
+        "valid time and transaction time",
+        "bitemporal history"
+      ],
+      "source_urls": [
+        "https://www.postgresql.org/docs/current/datatype-datetime.html",
+        "https://www.postgresql.org/docs/current/tutorial-window.html",
+        "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html"
+      ],
+      "sources": [
+        {
+          "source_id": "pg-datetime",
+          "url": "https://www.postgresql.org/docs/current/datatype-datetime.html",
+          "title": "PostgreSQL: Documentation: 18: 8.5. Date/Time Types",
+          "accessed_at": "2026-09-22T16:34:32.696844+00:00"
+        },
+        {
+          "source_id": "pg-window",
+          "url": "https://www.postgresql.org/docs/current/tutorial-window.html",
+          "title": "PostgreSQL: Documentation: 18: 3.5. Window Functions",
+          "accessed_at": "2026-09-22T16:34:29.736052+00:00"
+        },
+        {
+          "source_id": "spark-streaming",
+          "url": "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html",
+          "title": "Structured Streaming Programming Guide - Spark 4.2.0 Documentation",
+          "accessed_at": "2026-09-22T16:34:41.031424+00:00"
+        }
+      ],
+      "evidence_requirements": [
+        "Check the cited primary sources and the original scope before writing; a research lead is not proof of a new claim.",
+        "Use a clearly labeled hypothetical example. Do not invent customer results, personal experience, expert review, or test execution.",
+        "Work through the proposed example or decision framework and verify its assumptions and conclusions before publication."
+      ],
+      "distinctness_rationale": "The article is limited to this deliverable: Represent corrections to previously recorded historical knowledge. Nearest legacy coverage is retained as background, not rewritten.",
+      "publication_order": 51,
+      "reviewed_distinctions": {},
+      "coldstart_coverage": [
+        {
+          "slug": "data-modeling-founder-framework",
+          "title": "Data Modeling: Founder Framework",
+          "score": 0.152,
+          "files": [
+            "generated/review/topic-map.json"
+          ],
+          "section_headings": [],
+          "has_article_body": false
+        },
+        {
+          "slug": "data-modeling-common-mistake",
+          "title": "Data Modeling: Common Mistake",
+          "score": 0.144,
+          "files": [
+            "generated/review/topic-map.json"
+          ],
+          "section_headings": [],
+          "has_article_body": false
+        },
+        {
+          "slug": "data-modeling-operator-checklist",
+          "title": "Data Modeling: Operator Checklist",
+          "score": 0.141,
+          "files": [
+            "generated/review/topic-map.json"
+          ],
+          "section_headings": [],
+          "has_article_body": false
+        }
+      ],
+      "portfolio_context": "Technical education for practicing and aspiring data engineers. Use small, explicitly hypothetical retail-order or customer-event fixtures where useful. Do not claim Jon implemented or tested anything without supplied evidence.",
+      "cross_brand_boundary": "Coldstart and this portfolio share seed concepts, not article prose. Create a fresh example, explanation, and diagnostic outcome. Do not copy or lightly rewrite Coldstart articles.",
+      "seed_origin": {
+        "brand": "Coldstart",
+        "slug": "bitemporal-data-modeling",
+        "snapshot_sha256": "07ea360d63d3b74952b290ee982fd3c3bec11622cdf1bdf932106a7823ea0020",
+        "adapted_on": "2026-09-23"
+      }
+    },
+    "sourceHash": "d5976183c83a2a7d"
+  },
+  {
+    "slug": "time-zone-identifiers-versus-fixed-offsets",
+    "title": "Time-zone identifiers versus fixed offsets",
+    "primaryKeyword": "Time-zone identifiers versus fixed offsets",
+    "relatedKeywords": [
+      "Time-zone identifiers versus fixed offsets"
+    ],
+    "audience": "practitioners",
+    "updateFrequency": "never",
+    "intent": "How can practitioners preserve regional rules needed to interpret future local times?",
+    "format": "Guide",
+    "category": "Data Modeling",
+    "editorialBrief": {
+      "topic": "Time-zone identifiers versus fixed offsets",
+      "audience": "practitioners",
+      "update_frequency": "never",
+      "content_type": "durable",
+      "category": "Data Modeling",
+      "track": "Data Foundations",
+      "cluster": "time-correctness",
+      "primary_question": "How can practitioners preserve regional rules needed to interpret future local times?",
+      "scope": [
+        "Preserve regional rules needed to interpret future local times.",
+        "Time semantics; avoid duplicating orchestration scheduling procedures."
+      ],
+      "exclusions": [
+        "Do not expand this into a general introduction to the entire category.",
+        "Do not repeat the Coldstart coverage listed in coldstart_coverage; link their background where useful.",
+        "Leave Bitemporal data modeling to /writing/bitemporal-data-modeling/; its separate outcome is: Represent corrections to previously recorded historical knowledge.",
+        "Leave Elapsed duration versus calendar duration to /writing/elapsed-duration-versus-calendar-duration/; its separate outcome is: Distinguish hours elapsed from calendar days advanced.",
+        "Do not replace or retell the three existing in-progress portfolio notes.",
+        "Do not invent employment history, client stories, measurements, expert review, or first-person hands-on experience."
+      ],
+      "original_contribution": "Create a timestamped event fixture spanning troublesome boundaries. Use it to preserve regional rules needed to interpret future local times.",
+      "prerequisites": [
+        "event-time-versus-processing-time"
+      ],
+      "secondary_keywords": [],
+      "source_urls": [
+        "https://www.postgresql.org/docs/current/datatype-datetime.html",
+        "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html",
+        "https://www.postgresql.org/docs/current/tutorial-window.html"
+      ],
+      "sources": [
+        {
+          "source_id": "pg-datetime",
+          "url": "https://www.postgresql.org/docs/current/datatype-datetime.html",
+          "title": "PostgreSQL: Documentation: 18: 8.5. Date/Time Types",
+          "accessed_at": "2026-09-22T16:34:32.696844+00:00"
+        },
+        {
+          "source_id": "spark-streaming",
+          "url": "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html",
+          "title": "Structured Streaming Programming Guide - Spark 4.2.0 Documentation",
+          "accessed_at": "2026-09-22T16:34:41.031424+00:00"
+        },
+        {
+          "source_id": "pg-window",
+          "url": "https://www.postgresql.org/docs/current/tutorial-window.html",
+          "title": "PostgreSQL: Documentation: 18: 3.5. Window Functions",
+          "accessed_at": "2026-09-22T16:34:29.736052+00:00"
+        }
+      ],
+      "evidence_requirements": [
+        "Check the cited primary sources and the original scope before writing; a research lead is not proof of a new claim.",
+        "Use a clearly labeled hypothetical example. Do not invent customer results, personal experience, expert review, or test execution.",
+        "Work through the proposed example or decision framework and verify its assumptions and conclusions before publication."
+      ],
+      "distinctness_rationale": "The article is limited to this deliverable: Preserve regional rules needed to interpret future local times. Nearest legacy coverage is retained as background, not rewritten.",
+      "publication_order": 52,
+      "reviewed_distinctions": {},
+      "coldstart_coverage": [
+        {
+          "slug": "metric-definitions-operator-checklist",
+          "title": "Metric Definitions: Operator Checklist",
+          "score": 0.065,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "What a Metric Definition Must Do",
+            "Why Metric Definitions Break in Real Data Systems",
+            "The Metric Definitions Operator Checklist",
+            "A Minimum Viable Metric Definition Template",
+            "Example: Turning a Vague Metric Into an Operator-Ready Definition",
+            "Check the Grain Before You Debate the Formula",
+            "Define Time Rules Explicitly",
+            "Govern Metric Definitions Without Creating Bureaucracy",
+            "Where Metric Definitions Should Live",
+            "Review Questions Before Publishing a Metric",
+            "Maintain Definitions as the Business Changes"
+          ],
+          "has_article_body": true
+        },
+        {
+          "slug": "metric-definitions-reliability-field-note",
+          "title": "Metric Definitions: Reliability Field Note",
+          "score": 0.063,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "Field observation: the dashboard was not broken, the metric was undefined",
+            "What a useful metric definition includes",
+            "Why metric definitions fail in real data systems",
+            "Example: defining activation rate",
+            "A checklist for repairing an unreliable metric",
+            "How metric definitions connect to data modeling",
+            "Operator rules for dependable metric definitions",
+            "Where semantic layers help, and where they do not",
+            "A practical diagnostic for your next metric dispute"
+          ],
+          "has_article_body": true
+        },
+        {
+          "slug": "data-modeling-reliability-field-note",
+          "title": "Data Modeling: Reliability Field Note",
+          "score": 0.062,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "What data modeling does in a modern data stack",
+            "Field note: the dashboard was not the real problem",
+            "Grain is the first reliability decision",
+            "Facts, dimensions, and business language",
+            "Common data modeling failure modes",
+            "How to evaluate whether a model is reliable",
+            "A practical sequence for building a model",
+            "Why data modeling matters for AI-ready data",
+            "What to do next if your data model is unreliable"
+          ],
+          "has_article_body": true
+        }
+      ],
+      "portfolio_context": "Technical education for practicing and aspiring data engineers. Use small, explicitly hypothetical retail-order or customer-event fixtures where useful. Do not claim Jon implemented or tested anything without supplied evidence.",
+      "cross_brand_boundary": "Coldstart and this portfolio share seed concepts, not article prose. Create a fresh example, explanation, and diagnostic outcome. Do not copy or lightly rewrite Coldstart articles.",
+      "seed_origin": {
+        "brand": "Coldstart",
+        "slug": "time-zone-identifiers-versus-fixed-offsets",
+        "snapshot_sha256": "07ea360d63d3b74952b290ee982fd3c3bec11622cdf1bdf932106a7823ea0020",
+        "adapted_on": "2026-09-23"
+      }
+    },
+    "sourceHash": "ceb1cd0d61b257fd"
+  },
+  {
+    "slug": "elapsed-duration-versus-calendar-duration",
+    "title": "Elapsed duration versus calendar duration",
+    "primaryKeyword": "Elapsed duration versus calendar duration",
+    "relatedKeywords": [
+      "Elapsed duration versus calendar duration"
+    ],
+    "audience": "practitioners",
+    "updateFrequency": "never",
+    "intent": "How can practitioners distinguish hours elapsed from calendar days advanced?",
+    "format": "Guide",
+    "category": "Data Modeling",
+    "editorialBrief": {
+      "topic": "Elapsed duration versus calendar duration",
+      "audience": "practitioners",
+      "update_frequency": "never",
+      "content_type": "durable",
+      "category": "Data Modeling",
+      "track": "Data Foundations",
+      "cluster": "time-correctness",
+      "primary_question": "How can practitioners distinguish hours elapsed from calendar days advanced?",
+      "scope": [
+        "Distinguish hours elapsed from calendar days advanced.",
+        "Time semantics; avoid duplicating orchestration scheduling procedures."
+      ],
+      "exclusions": [
+        "Do not expand this into a general introduction to the entire category.",
+        "Do not repeat the Coldstart coverage listed in coldstart_coverage; link their background where useful.",
+        "Leave Time-zone identifiers versus fixed offsets to /writing/time-zone-identifiers-versus-fixed-offsets/; its separate outcome is: Preserve regional rules needed to interpret future local times.",
+        "Leave Date-only fields versus midnight timestamps to /writing/date-only-fields-versus-midnight-timestamps/; its separate outcome is: Prevent false time-zone conversions of business dates.",
+        "Do not replace or retell the three existing in-progress portfolio notes.",
+        "Do not invent employment history, client stories, measurements, expert review, or first-person hands-on experience."
+      ],
+      "original_contribution": "Create a timestamped event fixture spanning troublesome boundaries. Use it to distinguish hours elapsed from calendar days advanced.",
+      "prerequisites": [
+        "event-time-versus-processing-time"
+      ],
+      "secondary_keywords": [],
+      "source_urls": [
+        "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html",
+        "https://www.postgresql.org/docs/current/datatype-datetime.html",
+        "https://www.postgresql.org/docs/current/tutorial-window.html"
+      ],
+      "sources": [
+        {
+          "source_id": "spark-streaming",
+          "url": "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html",
+          "title": "Structured Streaming Programming Guide - Spark 4.2.0 Documentation",
+          "accessed_at": "2026-09-22T16:34:41.031424+00:00"
+        },
+        {
+          "source_id": "pg-datetime",
+          "url": "https://www.postgresql.org/docs/current/datatype-datetime.html",
+          "title": "PostgreSQL: Documentation: 18: 8.5. Date/Time Types",
+          "accessed_at": "2026-09-22T16:34:32.696844+00:00"
+        },
+        {
+          "source_id": "pg-window",
+          "url": "https://www.postgresql.org/docs/current/tutorial-window.html",
+          "title": "PostgreSQL: Documentation: 18: 3.5. Window Functions",
+          "accessed_at": "2026-09-22T16:34:29.736052+00:00"
+        }
+      ],
+      "evidence_requirements": [
+        "Check the cited primary sources and the original scope before writing; a research lead is not proof of a new claim.",
+        "Use a clearly labeled hypothetical example. Do not invent customer results, personal experience, expert review, or test execution.",
+        "Work through the proposed example or decision framework and verify its assumptions and conclusions before publication."
+      ],
+      "distinctness_rationale": "The article is limited to this deliverable: Distinguish hours elapsed from calendar days advanced. Nearest legacy coverage is retained as background, not rewritten.",
+      "publication_order": 53,
+      "reviewed_distinctions": {},
+      "coldstart_coverage": [
+        {
+          "slug": "pipeline-freshness-common-mistake",
+          "title": "Pipeline Freshness: Common Mistake",
+          "score": 0.041,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "What pipeline freshness actually means",
+            "The common mistake: treating a green job as fresh data",
+            "The three clocks teams confuse",
+            "Why freshness is a data modeling problem, not just a monitoring problem",
+            "How to define freshness expectations",
+            "A simple example: orders, revenue, and a stale dashboard",
+            "Diagnostic questions when data looks stale",
+            "Common pipeline freshness failure modes",
+            "Operator checklist for better freshness monitoring",
+            "How freshness supports dashboard trust",
+            "What to do next"
+          ],
+          "has_article_body": true
+        },
+        {
+          "slug": "orchestration-founder-framework",
+          "title": "Orchestration: Founder Framework",
+          "score": 0.039,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "What orchestration means in a data system",
+            "Why founders should care before the system feels complex",
+            "Orchestration is not the same as automation",
+            "The founder framework: five questions to design orchestration",
+            "Minimum viable orchestration for an early data stack",
+            "Common orchestration failure modes",
+            "How to evaluate orchestration tools without overbuying",
+            "The operating rhythm: what to review every week",
+            "Example: repairing a fragile revenue workflow"
+          ],
+          "has_article_body": true
+        },
+        {
+          "slug": "modern-data-stack-operator-checklist",
+          "title": "Modern Data Stack: Operator Checklist",
+          "score": 0.039,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "What a modern data stack must do",
+            "Checklist 1: Start with business questions before tools",
+            "Checklist 2: Confirm source system ownership",
+            "Checklist 3: Make ingestion boring and inspectable",
+            "Checklist 4: Model data around durable business entities",
+            "Checklist 5: Orchestrate for dependency clarity, not just scheduling",
+            "Checklist 6: Test the assumptions that would embarrass the business",
+            "Checklist 7: Build observability around user impact",
+            "Checklist 8: Protect dashboard trust at the consumption layer",
+            "Checklist 9: Treat access and change control as reliability work",
+            "Checklist 10: Control cost and complexity before they become architecture",
+            "Common failure modes in modern data stack projects",
+            "How to score your stack quickly",
+            "What to do next after the checklist"
+          ],
+          "has_article_body": true
+        }
+      ],
+      "portfolio_context": "Technical education for practicing and aspiring data engineers. Use small, explicitly hypothetical retail-order or customer-event fixtures where useful. Do not claim Jon implemented or tested anything without supplied evidence.",
+      "cross_brand_boundary": "Coldstart and this portfolio share seed concepts, not article prose. Create a fresh example, explanation, and diagnostic outcome. Do not copy or lightly rewrite Coldstart articles.",
+      "seed_origin": {
+        "brand": "Coldstart",
+        "slug": "elapsed-duration-versus-calendar-duration",
+        "snapshot_sha256": "07ea360d63d3b74952b290ee982fd3c3bec11622cdf1bdf932106a7823ea0020",
+        "adapted_on": "2026-09-23"
+      }
+    },
+    "sourceHash": "49595c0a4acf6773"
+  },
+  {
+    "slug": "date-only-fields-versus-midnight-timestamps",
+    "title": "Date-only fields versus midnight timestamps",
+    "primaryKeyword": "Date-only fields versus midnight timestamps",
+    "relatedKeywords": [
+      "Date-only fields versus midnight timestamps"
+    ],
+    "audience": "practitioners",
+    "updateFrequency": "never",
+    "intent": "How can practitioners prevent false time-zone conversions of business dates?",
+    "format": "Guide",
+    "category": "Data Modeling",
+    "editorialBrief": {
+      "topic": "Date-only fields versus midnight timestamps",
+      "audience": "practitioners",
+      "update_frequency": "never",
+      "content_type": "durable",
+      "category": "Data Modeling",
+      "track": "Data Foundations",
+      "cluster": "time-correctness",
+      "primary_question": "How can practitioners prevent false time-zone conversions of business dates?",
+      "scope": [
+        "Prevent false time-zone conversions of business dates.",
+        "Time semantics; avoid duplicating orchestration scheduling procedures."
+      ],
+      "exclusions": [
+        "Do not expand this into a general introduction to the entire category.",
+        "Do not repeat the Coldstart coverage listed in coldstart_coverage; link their background where useful.",
+        "Leave Elapsed duration versus calendar duration to /writing/elapsed-duration-versus-calendar-duration/; its separate outcome is: Distinguish hours elapsed from calendar days advanced.",
+        "Leave Epoch units and timestamp conversion to /writing/epoch-units-and-timestamp-conversion/; its separate outcome is: Detect seconds-versus-milliseconds mistakes using plausible ranges.",
+        "Do not replace or retell the three existing in-progress portfolio notes.",
+        "Do not invent employment history, client stories, measurements, expert review, or first-person hands-on experience."
+      ],
+      "original_contribution": "Create a timestamped event fixture spanning troublesome boundaries. Use it to prevent false time-zone conversions of business dates.",
+      "prerequisites": [
+        "event-time-versus-processing-time"
+      ],
+      "secondary_keywords": [],
+      "source_urls": [
+        "https://www.postgresql.org/docs/current/datatype-datetime.html",
+        "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html",
+        "https://www.postgresql.org/docs/current/tutorial-window.html"
+      ],
+      "sources": [
+        {
+          "source_id": "pg-datetime",
+          "url": "https://www.postgresql.org/docs/current/datatype-datetime.html",
+          "title": "PostgreSQL: Documentation: 18: 8.5. Date/Time Types",
+          "accessed_at": "2026-09-22T16:34:32.696844+00:00"
+        },
+        {
+          "source_id": "spark-streaming",
+          "url": "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html",
+          "title": "Structured Streaming Programming Guide - Spark 4.2.0 Documentation",
+          "accessed_at": "2026-09-22T16:34:41.031424+00:00"
+        },
+        {
+          "source_id": "pg-window",
+          "url": "https://www.postgresql.org/docs/current/tutorial-window.html",
+          "title": "PostgreSQL: Documentation: 18: 3.5. Window Functions",
+          "accessed_at": "2026-09-22T16:34:29.736052+00:00"
+        }
+      ],
+      "evidence_requirements": [
+        "Check the cited primary sources and the original scope before writing; a research lead is not proof of a new claim.",
+        "Use a clearly labeled hypothetical example. Do not invent customer results, personal experience, expert review, or test execution.",
+        "Work through the proposed example or decision framework and verify its assumptions and conclusions before publication."
+      ],
+      "distinctness_rationale": "The article is limited to this deliverable: Prevent false time-zone conversions of business dates. Nearest legacy coverage is retained as background, not rewritten.",
+      "publication_order": 54,
+      "reviewed_distinctions": {},
+      "coldstart_coverage": [
+        {
+          "slug": "pipeline-freshness-operator-checklist",
+          "title": "Pipeline Freshness: Operator Checklist",
+          "score": 0.116,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "What pipeline freshness actually means",
+            "Why freshness breaks dashboard trust",
+            "Pipeline freshness operator checklist",
+            "Choose the right freshness measure",
+            "How to diagnose stale data without guessing",
+            "Freshness checks during migration",
+            "Common freshness failure modes",
+            "How to set useful freshness expectations",
+            "What to monitor first if you are starting from zero"
+          ],
+          "has_article_body": true
+        },
+        {
+          "slug": "pipeline-freshness-plain-english-guide",
+          "title": "Pipeline Freshness: Plain-English Guide",
+          "score": 0.114,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "What pipeline freshness means in plain English",
+            "Why freshness matters for dashboards, operations, and AI",
+            "Freshness, latency, and recency are related but not identical",
+            "How to set a practical freshness expectation",
+            "Common ways pipeline freshness breaks",
+            "What to measure when checking freshness",
+            "Pipeline freshness in AI-ready data systems",
+            "How to monitor and alert without creating noise",
+            "A simple repair playbook for stale pipelines",
+            "Operator rules for better freshness decisions"
+          ],
+          "has_article_body": true
+        },
+        {
+          "slug": "metric-definitions-operator-checklist",
+          "title": "Metric Definitions: Operator Checklist",
+          "score": 0.111,
+          "files": [
+            "src/_data/articles.json",
+            "generated/review/generated-articles.json"
+          ],
+          "section_headings": [
+            "What a Metric Definition Must Do",
+            "Why Metric Definitions Break in Real Data Systems",
+            "The Metric Definitions Operator Checklist",
+            "A Minimum Viable Metric Definition Template",
+            "Example: Turning a Vague Metric Into an Operator-Ready Definition",
+            "Check the Grain Before You Debate the Formula",
+            "Define Time Rules Explicitly",
+            "Govern Metric Definitions Without Creating Bureaucracy",
+            "Where Metric Definitions Should Live",
+            "Review Questions Before Publishing a Metric",
+            "Maintain Definitions as the Business Changes"
+          ],
+          "has_article_body": true
+        }
+      ],
+      "portfolio_context": "Technical education for practicing and aspiring data engineers. Use small, explicitly hypothetical retail-order or customer-event fixtures where useful. Do not claim Jon implemented or tested anything without supplied evidence.",
+      "cross_brand_boundary": "Coldstart and this portfolio share seed concepts, not article prose. Create a fresh example, explanation, and diagnostic outcome. Do not copy or lightly rewrite Coldstart articles.",
+      "seed_origin": {
+        "brand": "Coldstart",
+        "slug": "date-only-fields-versus-midnight-timestamps",
+        "snapshot_sha256": "07ea360d63d3b74952b290ee982fd3c3bec11622cdf1bdf932106a7823ea0020",
+        "adapted_on": "2026-09-23"
+      }
+    },
+    "sourceHash": "74c0ef36cc414d5c"
+  }
+]
