@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "phase": "active",
+  "phase": "finalized",
   "batchId": "batch_6b0e6e51ff90819086270e3767924aef",
   "inputFileId": "file-SxjppXpRhWrh8iQnpaj1B5",
   "model": "gpt-5.5",
@@ -20,11 +20,37 @@
     "date-only-fields-versus-midnight-timestamps"
   ],
   "submittedAt": "2026-12-01T06:50:58.096Z",
-  "batchStatus": "validating",
-  "outputFileId": null,
+  "batchStatus": "completed",
+  "outputFileId": "file-BPYs6bNtEY3FSADG9cuHZG",
   "errorFileId": null,
-  "successfulCount": 0,
-  "failedCount": 0,
-  "publishedCount": 0,
-  "failures": []
+  "successfulCount": 10,
+  "failedCount": 4,
+  "publishedCount": 6,
+  "failures": [
+    {
+      "customId": "article-missing-measurements-versus-measured-zero",
+      "code": "editorial_retry",
+      "message": "Editor cited a source absent from its search evidence"
+    },
+    {
+      "customId": "article-effective-time-versus-recorded-time",
+      "code": "editorial_retry",
+      "message": "Editor cited a source absent from its search evidence"
+    },
+    {
+      "customId": "article-time-zone-identifiers-versus-fixed-offsets",
+      "code": "editorial_retry",
+      "message": "Editor cited a source absent from its search evidence"
+    },
+    {
+      "customId": "article-date-only-fields-versus-midnight-timestamps",
+      "code": "editorial_retry",
+      "message": "Editor cited a source absent from its search evidence"
+    }
+  ],
+  "finalizedAt": "2026-12-02T00:35:51.519Z",
+  "automaticReview": true,
+  "retryCount": 4,
+  "reviewCount": 0,
+  "reviewSlugs": []
 }

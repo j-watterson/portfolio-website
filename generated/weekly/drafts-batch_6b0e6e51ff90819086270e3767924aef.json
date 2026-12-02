@@ -1,0 +1,1414 @@
+[
+  {
+    "slug": "geometric-means-for-compounded-growth",
+    "title": "Geometric means for compounded growth",
+    "description": "A practical guide to spotting when arithmetic averages misstate cumulative change, with worked examples for compounded growth rates and SQL-style aggregation rules.",
+    "primaryKeyword": "Geometric means for compounded growth",
+    "relatedKeywords": [
+      "Geometric means for compounded growth"
+    ],
+    "category": "Data Modeling",
+    "level": "Intermediate",
+    "readTime": "7 min read",
+    "datePublished": "2026-12-01",
+    "dateModified": "2026-12-01",
+    "canonicalUrl": "https://jwatterson.com/writing/geometric-means-for-compounded-growth",
+    "status": "published",
+    "sourceHash": "282b3478b259d4ca",
+    "lead": "Arithmetic averages are often the wrong summary for growth rates that compound over time. If a metric moves from one period to the next on a changing base, the question is not “what was the average percent change?” The useful question is usually “what constant period-over-period rate would reproduce the same total change?” That is a geometric-mean question.",
+    "sections": [
+      {
+        "id": "why-arithmetic-averages-fail",
+        "heading": "Why arithmetic averages fail for compounded change",
+        "paragraphs": [
+          "Arithmetic mean and geometric mean answer different questions. The arithmetic mean adds values and divides by the count. That is appropriate when the observations are additive contributions to the same unit: dollars of cost, minutes of latency, row counts, or errors per batch. It is not generally appropriate for sequential growth rates, because each rate applies to a new base created by the prior periods.",
+          "A two-period example shows the problem. Suppose a hypothetical product category starts with 100 orders. In month one it grows by 50 percent, reaching 150 orders. In month two it falls by 50 percent, reaching 75 orders. The arithmetic average of the two growth rates is 0 percent: (50 percent plus negative 50 percent) divided by 2. But the category did not end where it started. It lost 25 percent of its starting volume.",
+          "The equivalent constant monthly rate is the rate g where 100 times (1 + g) times (1 + g) equals 75. That means (1 + g) squared equals 0.75, so 1 + g equals the square root of 0.75, approximately 0.8660. The equivalent monthly growth rate is about negative 13.40 percent, not 0 percent.",
+          "The arithmetic average failed because it treated the two percentages as if they were additive units on a stable base. They were not. The second negative 50 percent was applied to 150 orders, not the original 100 orders. For compounded growth, the growth factors multiply: 1.50 times 0.50 equals 0.75."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      },
+      {
+        "id": "calculation-rule",
+        "heading": "The calculation rule: average factors, not rates",
+        "paragraphs": [
+          "For a sequence of period growth rates, convert each rate into a growth factor. A 20 percent increase becomes 1.20. A 10 percent decrease becomes 0.90. A 0 percent change becomes 1.00. Then multiply the factors to get cumulative change. To express that cumulative change as an equivalent per-period rate, take the nth root of the product and subtract 1.",
+          "In formula form, for rates r1 through rn, the cumulative factor is product(1 + ri). The geometric mean factor is product(1 + ri)^(1/n). The geometric mean growth rate is product(1 + ri)^(1/n) - 1.",
+          "A practical implementation often uses logarithms instead of multiplying many factors directly: geometric mean growth rate equals exp(avg(ln(1 + r))) - 1, assuming every factor is positive. The log form is commonly easier to aggregate in SQL and is less exposed to overflow or underflow when many periods are involved. It does not remove the need to validate the input domain: ln(1 + r) is defined only when 1 + r is greater than zero.",
+          "This rule is about the data-generating process, not about making the result look conservative. If growth compounds across time, use the geometric mean for an equivalent periodic rate. If observations are parallel slices that should be recombined into a total, use the denominator-aware aggregation for that total instead."
+        ],
+        "bullets": [
+          "Use arithmetic mean for additive quantities or for rates sharing the same denominator when that is the intended estimand.",
+          "Use geometric mean for sequential relative changes on a changing base.",
+          "Use weighted arithmetic aggregation for parallel segments when you need total growth across the combined denominator.",
+          "Do not average formatted percentages until you know whether they are sequential, parallel, weighted, or already compounded."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "worked-hypothetical-retail-example",
+        "heading": "Worked example: hypothetical retail order growth",
+        "paragraphs": [
+          "Consider a hypothetical retail orders table summarized into four monthly growth rates for one category. The category starts with 10,000 orders. The monthly growth rates are 20 percent, negative 10 percent, 15 percent, and negative 5 percent.",
+          "The arithmetic average growth rate is 5 percent: (0.20 - 0.10 + 0.15 - 0.05) divided by 4 equals 0.05. If someone applies that as a constant monthly growth rate, the implied ending volume is 10,000 times 1.05 to the fourth power, or about 12,155 orders.",
+          "The actual compounded path is different. The cumulative factor is 1.20 times 0.90 times 1.15 times 0.95, which equals 1.1799. The ending volume is therefore 10,000 times 1.1799, or 11,799 orders. The arithmetic-average shortcut overstates the final order count by about 356 orders in this small example.",
+          "The geometric mean factor is the fourth root of 1.1799, approximately 1.0422. The equivalent monthly growth rate is about 4.22 percent. Recompose it as a check: 10,000 times 1.0422 to the fourth power is approximately 11,799. Small rounding differences are expected when displaying percentages, but the recomposed result should match the cumulative factor within the chosen numeric precision."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "-- Illustrative SQL pattern. Function names and numeric types vary by warehouse.\n-- growth_rate is stored as a decimal rate: 0.20 means 20%, not 20.\nWITH monthly_growth(period_no, growth_rate) AS (\n  VALUES\n    (1,  0.20),\n    (2, -0.10),\n    (3,  0.15),\n    (4, -0.05)\n), checked AS (\n  SELECT\n    period_no,\n    growth_rate,\n    1.0 + growth_rate AS growth_factor\n  FROM monthly_growth\n), aggregated AS (\n  SELECT\n    COUNT(*) AS periods,\n    SUM(CASE WHEN growth_factor <= 0 THEN 1 ELSE 0 END) AS invalid_factor_count,\n    AVG(growth_rate) AS arithmetic_mean_rate,\n    EXP(SUM(CASE WHEN growth_factor > 0 THEN LN(growth_factor) END)) AS cumulative_factor,\n    EXP(AVG(CASE WHEN growth_factor > 0 THEN LN(growth_factor) END)) AS geometric_mean_factor\n  FROM checked\n)\nSELECT\n  periods,\n  invalid_factor_count,\n  arithmetic_mean_rate,\n  CASE WHEN invalid_factor_count = 0 THEN cumulative_factor - 1 END AS cumulative_growth_rate,\n  CASE WHEN invalid_factor_count = 0 THEN geometric_mean_factor - 1 END AS geometric_mean_growth_rate,\n  CASE WHEN invalid_factor_count = 0 THEN 10000 * cumulative_factor END AS ending_orders_from_compounding,\n  10000 * POWER(1 + arithmetic_mean_rate, periods) AS ending_orders_from_arithmetic_shortcut\nFROM aggregated;"
+          }
+        ]
+      },
+      {
+        "id": "counterexample-parallel-segments",
+        "heading": "Counterexample: geometric mean is not a fix for every bad average",
+        "paragraphs": [
+          "Geometric mean solves the sequential-compounding problem. It does not solve every percentage-aggregation problem. A common modeling error is to take simple averages across stores, products, regions, or customer cohorts when the denominators differ. In that case, the right answer may be a weighted arithmetic calculation, not a geometric mean.",
+          "Suppose two hypothetical stores report same-month order growth. Store A grows from 100 to 200 orders, a 100 percent increase. Store B grows from 900 to 990 orders, a 10 percent increase. The simple average of store growth rates is 55 percent. That is not the chain-wide growth rate. The chain grew from 1,000 to 1,190 orders, which is 19 percent.",
+          "The weighted arithmetic calculation gives the same answer: (100 times 100 percent plus 900 times 10 percent) divided by 1,000 equals 19 percent. The starting order counts are the weights because the question is about combined total orders across parallel stores over the same interval.",
+          "The geometric mean is also wrong for this chain-wide question. The geometric mean of the two store factors is square root of 2.00 times 1.10, minus 1, which is about 48.32 percent. That number may describe a typical multiplicative store-level factor under a particular analytic interpretation, but it does not describe total chain growth. The diagnostic is simple: if the rows are parallel components of one total for the same interval, aggregate numerators and denominators or use the correct weights. If the rows are sequential periods for the same metric, compound the factors."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      },
+      {
+        "id": "diagnostic-checklist",
+        "heading": "A diagnostic checklist for data models and dashboards",
+        "paragraphs": [
+          "When a dashboard or model contains averaged percentages, the safest review question is: what would happen if someone recomposed this average back to the original units? For compounded growth, recomposition means applying the reported average rate across the periods and comparing it with the actual start and end values. If the recomposed result does not match the cumulative change, the metric label should not imply compounded growth.",
+          "The next question is whether each row is a period, a segment, or an already aggregated summary. Sequential period rows usually need factor multiplication. Parallel segment rows usually need denominator-aware weighting. Already aggregated summaries may not be safely re-aggregated unless the model preserves the count of periods, the cumulative factor, or the numerator and denominator needed for the intended calculation.",
+          "The third question is whether the factors are valid for a geometric calculation. For ordinary positive measures such as orders, active customers, inventory units, or indexed revenue, a period growth rate below negative 100 percent is usually a data quality error. A negative or zero factor breaks the log calculation. A negative base metric, such as signed profit, can make percentage growth ambiguous enough that a geometric mean may not be meaningful. In those cases, model the underlying amounts and define a domain-specific metric rather than forcing a generic growth-rate average.",
+          "Finally, store rates as decimals and name them clearly. A column called growth_pct containing 5 might mean 5 percent, while another pipeline expects 0.05. That representation error is separate from the geometric-versus-arithmetic issue, but the two often compound into quiet reporting defects. Prefer names such as growth_rate_decimal, growth_factor, cumulative_factor, and period_count when the model will be reused."
+        ],
+        "bullets": [
+          "Ask whether rows are sequential periods or parallel segments.",
+          "For sequential growth, store or derive growth factors and cumulative factors.",
+          "For segment rollups, preserve the denominator needed for weighted aggregation.",
+          "Reject or separately handle factors less than or equal to zero before using logarithms.",
+          "Validate the published rate by recomposing it back to an ending value."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "modeling-pattern",
+        "heading": "A durable modeling pattern",
+        "paragraphs": [
+          "A robust model for compounded growth does not need to store every possible summary. It needs to store enough information to answer the intended questions without re-averaging percentages. At the period grain, keep the starting value, ending value, period growth rate, and growth factor when the domain supports it. At a higher summary grain, keep the period count and cumulative factor. The equivalent periodic growth rate can then be derived as cumulative_factor^(1 / period_count) - 1.",
+          "This pattern also makes review easier. A data engineer can verify that ending_value equals starting_value times cumulative_factor for a complete sequence. An analyst can see that arithmetic_mean_rate is descriptive only and should not be labeled as equivalent compounded growth. A dashboard can show both cumulative growth and equivalent monthly growth without relying on a misleading average of percentages.",
+          "The tradeoff is that geometric summaries are less forgiving of missing periods. If February is absent from a monthly series, the period count and cumulative factor no longer describe the same calendar span as a complete four-month sequence. Decide whether missing periods should be filled with an explicit 0 percent growth factor, excluded with a shorter period count, or treated as a data quality failure. That decision depends on the metric definition; it should not be hidden inside an average."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      }
+    ],
+    "takeaways": [
+      "Arithmetic averages can materially misstate compounded growth because sequential percentage changes apply to changing bases.",
+      "For period-over-period growth, convert rates to factors, multiply the factors, and use the geometric mean factor minus 1 for the equivalent periodic rate.",
+      "Geometric mean is not a universal replacement for averaging percentages; parallel segment rollups usually require denominator-aware weighted arithmetic aggregation.",
+      "Always validate a reported average growth rate by recomposing it back to the start and end values it claims to summarize."
+    ],
+    "sources": [
+      {
+        "title": "NIST Dataplot Reference Manual: Geometric Mean",
+        "url": "https://www.itl.nist.gov/div898/software/dataplot/refman2/auxillar/geommean.htm"
+      },
+      {
+        "title": "NIST/SEMATECH e-Handbook of Statistical Methods: Measures of Scale",
+        "url": "https://www.itl.nist.gov/div898/handbook/eda/section3/eda356.htm"
+      },
+      {
+        "title": "PostgreSQL Documentation: Aggregate Functions",
+        "url": "https://www.postgresql.org/docs/current/functions-aggregate.html"
+      }
+    ],
+    "requiresVerification": false,
+    "verificationNotes": []
+  },
+  {
+    "slug": "missing-measurements-versus-measured-zero",
+    "title": "Missing measurements versus measured zero",
+    "description": "A practical guide to modeling numeric measurements so unavailable observations do not get collapsed into real zeros during aggregation.",
+    "primaryKeyword": "Missing measurements versus measured zero",
+    "relatedKeywords": [
+      "Missing measurements versus measured zero"
+    ],
+    "category": "Data Modeling",
+    "level": "Intermediate",
+    "readTime": "7 min",
+    "datePublished": "2026-12-01",
+    "dateModified": "2026-12-01",
+    "canonicalUrl": "https://jwatterson.com/writing/missing-measurements-versus-measured-zero",
+    "status": "published",
+    "sourceHash": "f45fe9e1c48032be",
+    "lead": "A zero can be a valid measurement. A missing value means the measurement is not available. Data systems get into trouble when those two states share the same numeric representation, because sums, averages, rates, alerts, and trend lines start answering a different question than the one analysts think they asked.",
+    "sections": [
+      {
+        "id": "the-problem-with-one-number",
+        "heading": "The problem with using one number for two facts",
+        "paragraphs": [
+          "A numeric fact often needs to answer two separate questions. First: was this observation available and eligible to be measured? Second: if it was available, what value was measured? A single numeric column cannot reliably answer both questions when zero is a valid result.",
+          "Consider a hypothetical retail dataset at the grain of one store, one SKU, one day. If the store was open and the point-of-sale feed reported no sales for a SKU, units_sold equals 0. That is a measured zero. If the store was open but the feed for that SKU-day did not arrive, units_sold is unavailable. That is not the same thing as no sales. If the SKU was not ranged in that store at all, the SKU-day may be ineligible rather than missing.",
+          "The common shortcut is to replace missing numeric values with zero early in the pipeline. That makes queries simpler, but it also destroys information. After replacement, an analyst cannot tell the difference between a product that truly sold zero units and a product whose measurement was not observed. The arithmetic may still look tidy, but it is no longer measuring the intended population.",
+          "This article focuses on numeric representation and aggregation rules. It does not cover tax, accounting policy, revenue recognition, or debit and credit sign conventions. The goal is narrower: preserve the distinction between unavailable observations and real absence of activity."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      },
+      {
+        "id": "hypothetical-counterexample",
+        "heading": "A small counterexample with checked arithmetic",
+        "paragraphs": [
+          "Use this hypothetical store-SKU-day fixture. The business expects three SKU measurements for Monday because all three SKUs are active in the store. Two measurements arrived. One did not.",
+          "For Monday, SKU A has units_sold 0 and status measured. SKU B has units_sold unavailable and status missing_source_record. SKU C has units_sold 5 and status measured. The correct observed total is 0 + 5 = 5 units. The observed row count is 2. The expected row count is 3. Coverage is 2 / 3 = 66.67 percent.",
+          "If the missing value for SKU B is replaced with 0 before aggregation, the total units still happens to be 5. That coincidence makes the bug hard to notice. But the average per expected SKU becomes 5 / 3 = 1.67 units. The average per observed SKU is 5 / 2 = 2.5 units. Neither number is universally correct; they answer different questions. The first says, assuming missing records are zero, what was average demand across expected SKUs? The second says, among SKU-days that were actually measured, what was average demand?",
+          "The shortcut becomes more damaging with this five-row example: measured values are 0, 12, missing, missing, and 3. The observed total is 15. The observed average is 15 / 3 = 5. Treating the two missing values as zero gives 15 / 5 = 3. That is a 40 percent lower average than the observed-value calculation because (5 - 3) / 5 = 0.40. The lower number is not necessarily conservative; it is a different metric with an implicit assumption that unavailable observations represent no activity.",
+          "This is the key diagnostic: if replacing null with zero changes the denominator, the metric is probably mixing measurement availability with activity. Zeros belong in the numerator and denominator as real observations. Missing measurements should usually affect coverage, freshness, or data-quality counts before they affect the business metric."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      },
+      {
+        "id": "model-availability-separately",
+        "heading": "Model measurement availability separately from the value",
+        "paragraphs": [
+          "A robust model separates the measured value from its observation state. At minimum, the fact table should carry a nullable numeric measure and a state column that explains whether the measure is usable. Depending on the domain, a separate expected-observation table may be cleaner: one table defines which store-SKU-days should exist, and another records measurements that arrived. The important design choice is that availability is explicit.",
+          "For a hypothetical retail activity fact, useful columns might include activity_date, store_id, sku_id, observation_expected, measurement_status, units_sold, and source_loaded_at. A measured zero is represented as measurement_status = measured and units_sold = 0. A missing source record is represented as measurement_status = missing_source_record and units_sold = null. A SKU that is not active in that store should either be absent from the expected population or explicitly marked ineligible, depending on the modeling pattern.",
+          "Do not rely on null alone to carry every meaning. Null can mean not known, not applicable, not loaded yet, suppressed, failed validation, or not provided by the source. Those meanings produce different aggregation behavior. A state column lets downstream queries decide whether to exclude the row, count it as a data-quality defect, wait for late-arriving data, or report an unavailable metric.",
+          "Use an exact numeric representation when the measure requires decimal exactness. PostgreSQL 18 documentation describes numeric as an exact, arbitrary precision numeric type, while integer types are appropriate for whole-number counts. The broader design point is independent of PostgreSQL: pick a type that represents the measured value accurately, but do not use the numeric value itself as the only signal for observability."
+        ],
+        "bullets": [
+          "Measured zero: the observation arrived, it was eligible, and the measured value was 0.",
+          "Missing measurement: the observation was expected or relevant, but the value was not available.",
+          "Ineligible observation: the entity was not part of the population for that metric at that grain.",
+          "Invalid measurement: a value arrived but failed a rule and should not silently become zero."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "aggregation-rules",
+        "heading": "Explicit aggregation rules prevent accidental coalescing",
+        "paragraphs": [
+          "The safest pattern is to define aggregation in two layers. The first layer computes business measures over eligible measured rows. The second layer reports availability and coverage. Presentation code may show a blank, warning, or provisional zero, but the model should not collapse those states before aggregation.",
+          "A practical rule set for additive measures such as units_sold is: sum measured values only; count measured observations separately; count expected observations separately; expose missing_count as expected_count minus measured_count when the expected population is known; only display a total as complete when coverage meets the metric’s rule. For averages, decide whether the denominator is measured observations, expected observations, active entities, calendar days, or something else. Write that denominator in the metric definition instead of hiding it inside COALESCE.",
+          "PostgreSQL aggregate behavior is relevant here because it can either preserve or obscure intent. The PostgreSQL 18 aggregate documentation states that count returns the number of input rows or non-null expressions depending on form, while other aggregates such as sum return null when no rows are selected. In SQL generally, sum over a nullable expression also ignores null inputs. That means SUM(units_sold) over measured rows can preserve missingness if the filter is correct, while COALESCE(units_sold, 0) inside the sum erases it.",
+          "This illustrative PostgreSQL-style query keeps the two concerns separate. It is not presented as executed benchmark evidence; it is a concrete expression of the calculation rules."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "WITH hypothetical_daily_activity AS (\n    SELECT DATE '2026-11-02' AS activity_date, 'store-1' AS store_id, 'sku-a' AS sku_id,\n           TRUE AS observation_expected, 'measured' AS measurement_status, 0::numeric AS units_sold\n    UNION ALL\n    SELECT DATE '2026-11-02', 'store-1', 'sku-b',\n           TRUE, 'missing_source_record', NULL::numeric\n    UNION ALL\n    SELECT DATE '2026-11-02', 'store-1', 'sku-c',\n           TRUE, 'measured', 5::numeric\n)\nSELECT\n    activity_date,\n    store_id,\n    SUM(units_sold) FILTER (WHERE measurement_status = 'measured') AS observed_units_sold,\n    COUNT(*) FILTER (WHERE observation_expected) AS expected_observations,\n    COUNT(*) FILTER (WHERE measurement_status = 'measured') AS measured_observations,\n    COUNT(*) FILTER (\n        WHERE observation_expected\n          AND measurement_status <> 'measured'\n    ) AS missing_observations,\n    COUNT(*) FILTER (WHERE measurement_status = 'measured')::numeric\n      / NULLIF(COUNT(*) FILTER (WHERE observation_expected), 0) AS observation_coverage\nFROM hypothetical_daily_activity\nWHERE observation_expected\nGROUP BY activity_date, store_id;"
+          }
+        ]
+      },
+      {
+        "id": "counterexample-query",
+        "heading": "The tempting query that changes the question",
+        "paragraphs": [
+          "The counterexample is a query that looks harmless because the total is still 5 in the Monday fixture. It sums COALESCE(units_sold, 0) and then averages across all expected rows. The output may be numerically valid for a metric named assumed_zero_units_per_expected_sku, but it is not valid for observed demand unless the business has explicitly decided that every missing measurement means no activity occurred.",
+          "That assumption is often false. Data can be unavailable because a source file arrived late, a stream partition stalled, an upstream schema changed, a store was offline, or a validation rule rejected a record. None of those states is equivalent to customer inactivity. The model should make an analyst choose the assumption rather than inheriting it from an early default value.",
+          "Here is the anti-pattern in query form. The problem is not COALESCE itself; the problem is using it before the metric has decided how missing observations should participate."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "WITH hypothetical_daily_activity AS (\n    SELECT DATE '2026-11-02' AS activity_date, 'store-1' AS store_id, 'sku-a' AS sku_id,\n           TRUE AS observation_expected, 'measured' AS measurement_status, 0::numeric AS units_sold\n    UNION ALL\n    SELECT DATE '2026-11-02', 'store-1', 'sku-b',\n           TRUE, 'missing_source_record', NULL::numeric\n    UNION ALL\n    SELECT DATE '2026-11-02', 'store-1', 'sku-c',\n           TRUE, 'measured', 5::numeric\n)\nSELECT\n    activity_date,\n    store_id,\n    SUM(COALESCE(units_sold, 0)) AS units_after_erasing_missingness,\n    AVG(COALESCE(units_sold, 0)) AS average_per_expected_sku_after_erasing_missingness\nFROM hypothetical_daily_activity\nWHERE observation_expected\nGROUP BY activity_date, store_id;"
+          }
+        ]
+      },
+      {
+        "id": "diagnostic-checklist",
+        "heading": "A diagnostic for existing tables",
+        "paragraphs": [
+          "When a table already exists, the first task is to find where missingness may have been erased. Start by asking whether zero is a possible real value. If yes, any default-to-zero rule deserves inspection. Then trace where nulls are introduced, validated, filled, aggregated, and displayed. The risky point is usually not the final dashboard; it is an intermediate model that tried to be helpful by making a numeric column non-null.",
+          "Next, compare counts. For each metric grain, compute expected rows, measured rows, rows with a zero value, rows with null values, and rows with invalid or rejected values if those states exist. If zero rows and missing rows move together after a pipeline change, the model may be conflating absence of activity with absence of data. If a table has many zeros but no way to identify source coverage, analysts cannot distinguish a quiet period from a broken feed.",
+          "Finally, define publication behavior. A metric can be complete, partial, unavailable, or suppressed. For example, a daily sales total might be publishable only when coverage is at least 99.5 percent of expected store-SKU-days, while an exploratory operational view may show partial totals with a visible missing count. The threshold is a product and operations decision, but the data model must expose the ingredients: measured value, expected population, and availability state."
+        ],
+        "bullets": [
+          "Can the measure legitimately be zero? If yes, zero cannot mean missing.",
+          "Is the denominator measured rows, expected rows, active entities, or calendar periods?",
+          "Where is COALESCE or a default value first applied?",
+          "Can the table report coverage at the same grain as the metric?",
+          "Are ineligible rows excluded separately from missing eligible rows?",
+          "Does the presentation layer label partial totals instead of silently showing complete-looking numbers?"
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "implementation-tradeoffs",
+        "heading": "Implementation tradeoffs",
+        "paragraphs": [
+          "There is no single physical design that fits every warehouse. A wide fact table with nullable measures and status columns is simple to query. A separate coverage or expected-observation fact is better when the expected population is large, sparse, or generated independently from source arrivals. Dimensional modeling patterns often distinguish transaction-like events from periodic or accumulating snapshots; real-time or near-real-time fact handling adds another reason to track whether a row is complete, provisional, or late-arriving. The durable principle is to make completeness observable instead of implied.",
+          "The tradeoff is extra complexity. Analysts must learn which status values are eligible. Data engineers must maintain expected-population logic. Semantic layers must expose both the business measure and the coverage measure. That cost is usually lower than the cost of debugging a trusted-looking metric that has silently counted missing data as zero.",
+          "A concise default policy works well: keep raw missing values missing; add explicit status; aggregate measured values separately from coverage; use COALESCE only at the final presentation boundary and only with a label that states the assumption. A chart may choose to render unavailable as blank or zero for visual continuity, but the underlying metric should still know the difference."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      }
+    ],
+    "takeaways": [
+      "A measured zero and a missing measurement are different facts. Store the measured value separately from the observation state so aggregation can preserve that distinction.",
+      "Replacing null with zero before aggregation changes denominators and can turn data availability problems into false business activity signals.",
+      "Report coverage alongside numeric metrics: expected observations, measured observations, missing observations, and the rule for whether a partial metric is publishable."
+    ],
+    "sources": [
+      {
+        "title": "PostgreSQL: Documentation: 18: 8.1. Numeric Types",
+        "url": "https://www.postgresql.org/docs/current/datatype-numeric.html"
+      },
+      {
+        "title": "PostgreSQL: Documentation: 18: 9.21. Aggregate Functions",
+        "url": "https://www.postgresql.org/docs/current/functions-aggregate.html"
+      },
+      {
+        "title": "Real-Time Fact Tables | Kimball Dimensional Modeling Techniques",
+        "url": "https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/realtime-fact-table/"
+      }
+    ],
+    "requiresVerification": false,
+    "verificationNotes": []
+  },
+  {
+    "slug": "timestamp-precision-across-system-boundaries",
+    "title": "Timestamp precision across system boundaries",
+    "description": "A practical way to quantify how much event ordering becomes unknowable when fractional seconds are truncated at a system boundary.",
+    "primaryKeyword": "Timestamp precision across system boundaries",
+    "relatedKeywords": [
+      "Timestamp precision across system boundaries"
+    ],
+    "category": "Data Modeling",
+    "level": "Intermediate",
+    "readTime": "7 min read",
+    "datePublished": "2026-12-01",
+    "dateModified": "2026-12-01",
+    "canonicalUrl": "https://jwatterson.com/writing/timestamp-precision-across-system-boundaries",
+    "status": "published",
+    "sourceHash": "0251ffdb48fdd8ce",
+    "lead": "When a pipeline moves timestamps between systems, losing fractional seconds can turn a clear sequence of events into a tie. The problem is not only cosmetic. It affects deduplication, sessionization, slowly changing dimensions, customer journey analysis, and any query that interprets event order as business meaning. This guide shows how to quantify that loss with a small hypothetical retail fixture and a repeatable ambiguity score.",
+    "sections": [
+      {
+        "id": "the-question-is-not-formatting",
+        "heading": "The question is not formatting",
+        "paragraphs": [
+          "Timestamp precision across system boundaries is often treated as a formatting issue: one tool displays six fractional digits, another displays three, and a report rounds everything to whole seconds. The more important question is semantic: after precision is reduced, which event orderings can no longer be proven from the stored data?",
+          "This article assumes you already distinguish event time from processing time. The focus here is narrower: one event-time value exists at a higher precision, then a downstream system stores or exposes it at a lower precision. Clock skew, ingestion delay, and scheduler timing are different problems. They can compound the issue, but they are not needed to create ordering ambiguity.",
+          "The core rule is simple. If two events have distinct high-precision timestamps but the same lower-precision timestamp after truncation, their relative order has been lost at that boundary. A later query can still impose a deterministic order with event_id, load_time, file offset, or row_number, but that order is no longer evidence of event-time order unless the tie-breaker itself carries that meaning."
+        ],
+        "bullets": [
+          "Truncating to seconds groups all events from 12:00:00.000000 through 12:00:00.999999 into the same visible timestamp.",
+          "Truncating to milliseconds groups all events from 12:00:00.123000 through 12:00:00.123999 into the same visible timestamp.",
+          "Sorting tied rows by another column can make output stable, but it does not recover the missing fractional seconds."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "a-hypothetical-boundary-fixture",
+        "heading": "A hypothetical boundary fixture",
+        "paragraphs": [
+          "Use a deliberately small fixture before diagnosing a production table. The point is not to mimic all retail behavior. The point is to put events near boundaries where truncation does the most damage: just before midnight, just after midnight, inside the same second, and inside the same millisecond.",
+          "The following hypothetical customer-order events are all for one order. The high-precision timestamp is treated as the source event time, already normalized to one time zone. The event IDs are intentionally not chronological so that an event_id tie-breaker has a chance to be wrong."
+        ],
+        "bullets": [
+          "e120, cart_updated, 2026-01-31 23:59:59.999800",
+          "e100, checkout_started, 2026-02-01 00:00:00.000100",
+          "e090, payment_authorized, 2026-02-01 00:00:00.000900",
+          "e110, inventory_reserved, 2026-02-01 00:00:00.999900",
+          "e130, confirmation_sent, 2026-02-01 00:00:01.000050",
+          "e125, email_enqueued, 2026-02-01 00:00:01.000900",
+          "e140, loyalty_points_pending, 2026-02-01 00:00:01.001100",
+          "e150, webhook_sent, 2026-02-01 00:00:01.999999"
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "count-the-lost-pairwise-orderings",
+        "heading": "Count the lost pairwise orderings",
+        "paragraphs": [
+          "A practical ambiguity metric is pairwise: count how many event pairs collapse into the same truncated timestamp bucket. For N events, there are N choose 2 possible unordered pairs. For each truncated timestamp bucket containing n events, that bucket contributes n choose 2 ambiguous pairs. Sum that across buckets.",
+          "This metric is useful because many downstream questions are pairwise even when they are not phrased that way. Did payment happen before inventory reservation? Did confirmation happen before the email was queued? Did the customer update the cart before checkout? If two events land in the same truncated bucket, the timestamp alone cannot answer the before-or-after question.",
+          "For the eight-event fixture, there are 8 choose 2, or 28, event pairs. At microsecond precision, every timestamp is distinct, so the ambiguity count is 0. If the boundary truncates to milliseconds, two buckets contain two events each: the 00:00:00.000 bucket contains checkout_started and payment_authorized, and the 00:00:01.000 bucket contains confirmation_sent and email_enqueued. The ambiguity count is 1 plus 1, or 2 ambiguous pairs out of 28. That is 7.1 percent of all pairs.",
+          "If the boundary truncates to whole seconds, the 00:00:00 bucket contains three events and the 00:00:01 bucket contains four events. The ambiguity count is 3 choose 2 plus 4 choose 2, or 3 plus 6, which equals 9 ambiguous pairs out of 28. That is 32.1 percent of all pairs.",
+          "If the boundary truncates to minutes, the event just before midnight remains in the 23:59 minute and the other seven events land in the 00:00 minute. The ambiguity count becomes 7 choose 2, or 21 ambiguous pairs out of 28. That is 75 percent of all pairs. Day-level truncation produces the same count for this fixture because one event is on January 31 and the other seven are on February 1."
+        ],
+        "bullets": [
+          "Formula: total_pairs = N * (N - 1) / 2.",
+          "Formula: ambiguous_pairs = sum over buckets of n_bucket * (n_bucket - 1) / 2.",
+          "Formula: ambiguity_rate = ambiguous_pairs / total_pairs.",
+          "Interpretation: the rate is the share of pairwise event-time orderings that cannot be proven from the truncated timestamp alone."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "possible-orders-grow-fast",
+        "heading": "Possible orders grow fast",
+        "paragraphs": [
+          "Pair counts are easy to explain, but they understate how confusing tied event groups can become in a query. Another useful number is the count of timestamp-compatible orders. If a bucket contains n tied events, there are n factorial possible orders inside that bucket. Across independent buckets, multiply those factorials together.",
+          "At millisecond precision in the fixture, there are two two-event tie buckets, so the number of timestamp-compatible orders is 2 factorial times 2 factorial, or 4. At whole-second precision, the tied bucket sizes are 3 and 4, so the number is 3 factorial times 4 factorial, or 144. At minute precision, seven events tie, so there are 7 factorial, or 5,040, possible within-minute orders.",
+          "This does not mean every possible order is equally plausible as a business process. For example, payment_authorized probably should not precede checkout_started in a well-formed order flow. But that knowledge is coming from domain constraints, not from the truncated timestamp. The distinction matters when building automated data quality checks. A constraint can reject impossible sequences; it cannot recover the exact original sequence unless some other ordering column was preserved."
+        ],
+        "bullets": [
+          "Pairwise ambiguity answers: how many before-or-after relationships became unknowable?",
+          "Possible-order count answers: how many full event sequences are compatible with the truncated timestamps?",
+          "Both numbers should be computed per natural entity, such as order_id, customer_id, device_id, or session_id, not only across the whole table."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "a-small-diagnostic",
+        "heading": "A small diagnostic",
+        "paragraphs": [
+          "The following illustrative Python 3 code calculates the pairwise ambiguity and possible-order counts for the hypothetical fixture. It is included as a concrete diagnostic pattern, not as evidence of execution in a production environment.",
+          "In practice, run the same idea at the entity level. For an order-event table, group by order_id and truncated timestamp. For a clickstream table, group by session_id and truncated timestamp. Then summarize the distribution of ambiguity by entity: median ambiguous pairs, high-percentile ambiguous pairs, and the entities with the largest tied buckets.",
+          "This diagnostic assumes truncation, not rounding. Rounding can be analyzed with the same grouping method, but the bucket assignment changes near half-unit boundaries. It also assumes all timestamps have already been normalized to a common time zone or offset representation. If the table mixes local times, daylight-saving interpretations, or clock-skewed sources, solve those issues separately before interpreting the ambiguity score."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "python",
+            "code": "from datetime import datetime\nfrom math import comb, factorial, prod\nfrom collections import defaultdict\n\n# Hypothetical retail-order event fixture.\nevents = [\n    (\"e120\", \"cart_updated\", \"2026-01-31T23:59:59.999800\"),\n    (\"e100\", \"checkout_started\", \"2026-02-01T00:00:00.000100\"),\n    (\"e090\", \"payment_authorized\", \"2026-02-01T00:00:00.000900\"),\n    (\"e110\", \"inventory_reserved\", \"2026-02-01T00:00:00.999900\"),\n    (\"e130\", \"confirmation_sent\", \"2026-02-01T00:00:01.000050\"),\n    (\"e125\", \"email_enqueued\", \"2026-02-01T00:00:01.000900\"),\n    (\"e140\", \"loyalty_points_pending\", \"2026-02-01T00:00:01.001100\"),\n    (\"e150\", \"webhook_sent\", \"2026-02-01T00:00:01.999999\"),\n]\n\ndef parse(ts_text):\n    return datetime.fromisoformat(ts_text)\n\ndef truncate(ts, unit):\n    if unit == \"microsecond\":\n        return ts\n    if unit == \"millisecond\":\n        return ts.replace(microsecond=(ts.microsecond // 1000) * 1000)\n    if unit == \"second\":\n        return ts.replace(microsecond=0)\n    if unit == \"minute\":\n        return ts.replace(second=0, microsecond=0)\n    if unit == \"day\":\n        return ts.replace(hour=0, minute=0, second=0, microsecond=0)\n    raise ValueError(unit)\n\ndef ambiguity_for(unit):\n    buckets = defaultdict(list)\n    for event_id, event_type, ts_text in events:\n        buckets[truncate(parse(ts_text), unit)].append(event_id)\n\n    total_pairs = comb(len(events), 2)\n    ambiguous_pairs = sum(comb(len(ids), 2) for ids in buckets.values())\n    possible_orders = prod(factorial(len(ids)) for ids in buckets.values())\n    bucket_sizes = sorted(len(ids) for ids in buckets.values() if len(ids) > 1)\n    return ambiguous_pairs, ambiguous_pairs / total_pairs, possible_orders, bucket_sizes\n\nexpected = {\n    \"microsecond\": (0, 0.0, 1, []),\n    \"millisecond\": (2, 2 / 28, 4, [2, 2]),\n    \"second\": (9, 9 / 28, 144, [3, 4]),\n    \"minute\": (21, 21 / 28, 5040, [7]),\n    \"day\": (21, 21 / 28, 5040, [7]),\n}\n\nfor unit, expected_result in expected.items():\n    actual = ambiguity_for(unit)\n    assert actual == expected_result, (unit, actual, expected_result)\n    ambiguous_pairs, rate, possible_orders, tied_bucket_sizes = actual\n    print(unit, ambiguous_pairs, f\"{rate:.1%}\", possible_orders, tied_bucket_sizes)\n"
+          }
+        ]
+      },
+      {
+        "id": "counterexample-deterministic-is-not-correct",
+        "heading": "Counterexample: deterministic is not the same as correct",
+        "paragraphs": [
+          "Suppose a downstream model keeps only whole seconds and orders events by truncated_ts, then event_id. In the 00:00:00 bucket, the event IDs sort as e090, e100, e110. That puts payment_authorized before checkout_started, even though the high-precision event time shows checkout_started at 00:00:00.000100 and payment_authorized at 00:00:00.000900.",
+          "The sort is deterministic. It may even be useful for stable pagination or reproducible batch output. But it is not a valid reconstruction of event-time order. A data model should name that distinction explicitly. For example, a column or model contract can say sequence_in_bucket is a deterministic tie-breaker, not an event-time sequence.",
+          "A better design is to preserve an ordering signal before crossing the precision boundary. Depending on the source, that could be the original high-precision timestamp, a source sequence number, a log offset, a monotonic event version within the entity, or a compound ordering key documented by the producer. If none exists, store the ambiguity rather than hiding it. A boolean such as has_timestamp_tie or a metric such as tied_events_in_bucket can prevent later consumers from treating a guessed sequence as fact."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      },
+      {
+        "id": "how-to-use-the-score",
+        "heading": "How to use the score in modeling decisions",
+        "paragraphs": [
+          "The ambiguity score is not a universal pass-fail test. A high score is acceptable for some analytical grains and dangerous for others. Daily revenue reporting may not care whether two order events within the same second are ordered correctly. A fraud feature, customer journey path, or state-transition table may care a lot.",
+          "Use the score to drive an explicit decision. If the ambiguity rate is near zero for the entity and use case, whole-second storage may be adequate. If the rate is concentrated in a few high-volume entities, handle those entities specially or preserve more precision for them. If the rate is high for normal entities, truncation is changing the meaning of the data, not just its display.",
+          "Streaming and database documentation are useful background because modern data systems expose many choices around event-time handling, timestamp storage, and windowed queries. PostgreSQL documentation describes date and time types, including timestamp precision concepts. Spark Structured Streaming documentation discusses event-time processing and windows. PostgreSQL window function documentation is relevant when assigning row numbers after sorting. Those features are powerful, but none of them can infer fractional seconds that were discarded before the query ran."
+        ],
+        "bullets": [
+          "Preserve the highest-precision event time available when the event order matters.",
+          "If precision must be reduced, compute ambiguity at the entity grain used by downstream logic.",
+          "Treat row_number over a truncated timestamp as a presentation or tie-breaking rule unless the secondary sort key is a documented temporal signal.",
+          "Add tests for maximum tied bucket size, ambiguous pair count, or impossible state transitions inside tied buckets."
+        ],
+        "codeExamples": []
+      }
+    ],
+    "takeaways": [
+      "Truncating fractional seconds creates timestamp buckets; every pair of events in the same bucket has an unprovable event-time order from the truncated timestamp alone.",
+      "A simple ambiguity score is the sum of n choose 2 across tied buckets divided by all event pairs for the entity.",
+      "Possible full event sequences grow factorially inside tied buckets: the hypothetical fixture has 144 timestamp-compatible orders at whole-second precision versus 4 at millisecond precision.",
+      "A deterministic tie-breaker such as event_id or row_number can make output stable without making it temporally correct.",
+      "When event order matters, preserve high-precision timestamps or another documented ordering signal before crossing the system boundary."
+    ],
+    "sources": [
+      {
+        "title": "PostgreSQL: Documentation: 18: 8.5. Date/Time Types",
+        "url": "https://www.postgresql.org/docs/current/datatype-datetime.html"
+      },
+      {
+        "title": "Structured Streaming Programming Guide - Spark 4.2.0 Documentation",
+        "url": "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html"
+      },
+      {
+        "title": "PostgreSQL: Documentation: 18: 3.5. Window Functions",
+        "url": "https://www.postgresql.org/docs/current/tutorial-window.html"
+      }
+    ],
+    "requiresVerification": false,
+    "verificationNotes": []
+  },
+  {
+    "slug": "clock-skew-in-distributed-event-logs",
+    "title": "Clock skew in distributed event logs",
+    "description": "A practical guide to separating clock disagreement from genuine event-log reordering using a timestamped, hypothetical retail fixture and causal diagnostics.",
+    "primaryKeyword": "Clock skew in distributed event logs",
+    "relatedKeywords": [
+      "Clock skew in distributed event logs"
+    ],
+    "category": "Data Modeling",
+    "level": "Intermediate",
+    "readTime": "7 min",
+    "datePublished": "2026-12-01",
+    "dateModified": "2026-12-01",
+    "canonicalUrl": "https://jwatterson.com/writing/clock-skew-in-distributed-event-logs",
+    "status": "published",
+    "sourceHash": "3f749123aa3f02d1",
+    "lead": "Distributed event logs often look out of order for two different reasons. One is clock disagreement: producers stamped events with clocks that were ahead or behind each other. The other is genuine reordering in the log path: records arrived, were appended, or were consumed in an order that conflicts with the business or causal sequence. Treating both problems as the same leads to bad fixes. Sorting everything by event_at can hide real transport disorder; ignoring event_at can make a slow clock look like a bad state transition. The useful move is to compare timestamps against independent ordering evidence.",
+    "sections": [
+      {
+        "id": "define-the-two-failures",
+        "heading": "Define the two failures before diagnosing them",
+        "paragraphs": [
+          "Assume you already distinguish event time from processing time. The problem here is narrower: you have event-time fields from multiple producers, plus an ingestion or log timestamp, and the sequence appears impossible. Did the business event really arrive out of order, or did one machine stamp time differently from another?",
+          "Clock disagreement is a timestamp problem. Producer A says its event occurred at 00:00:40, while producer B says its dependent event occurred at 23:59:12. If the dependency is real, that negative gap may be explained by A’s clock being fast and B’s clock being slow. The event log may still have received the records in a reasonable order.",
+          "Genuine reordering is an ordering problem. A downstream log, collector, or consumer sees a child event before the parent event it depends on. That is true even when the producer timestamps look plausible. This does not necessarily prove the business action happened before its prerequisite; it proves the event records were presented out of causal order somewhere in the log path.",
+          "A good diagnostic therefore needs at least two classes of evidence: timestamps and non-clock ordering facts. Non-clock facts include producer sequence numbers, append offsets, ingestion time, state-machine rules, parent event IDs, or monotonic version numbers. Without those, the best answer is often “ambiguous,” not “late,” “wrong,” or “clock skew.”"
+        ],
+        "bullets": [
+          "Use event_at for the producer’s claim about when the event happened.",
+          "Use received_at or append position for when the collector or log observed the record.",
+          "Use causal references, state transitions, or producer sequence numbers as independent ordering evidence.",
+          "Classify each inversion by which evidence disagrees, not by which timestamp is most convenient."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "hypothetical-retail-fixture",
+        "heading": "A hypothetical fixture across a troublesome boundary",
+        "paragraphs": [
+          "The fixture below is hypothetical. It models two retail orders crossing a UTC month boundary. The cart producer’s clock is ahead, the payment producer’s clock is behind, and the warehouse producer is close to the collector clock. Those offsets are intentionally chosen to create confusing event_at values near midnight.",
+          "The key column is must_follow_event_id. It states the business or causal predecessor for the row. For example, a payment authorization request must follow checkout submission, and fulfillment release must follow payment authorization. This is stronger evidence than a timestamp because it comes from the domain model rather than from a wall clock.",
+          "The first order, O-900, contains apparent event-time inversions caused by clock disagreement. The payment request is stamped before checkout, even though it was received after checkout and explicitly depends on it. The second order, O-901, contains a genuine log-order problem: fulfillment release is received before the payment authorization event that it must follow.",
+          "The SQL is illustrative PostgreSQL-style SQL. PostgreSQL documentation describes timestamp types, including timestamp with time zone, and window functions such as lag. The example uses explicit UTC offsets so the intended instants are visible in the fixture."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "WITH events(event_id, order_id, producer, producer_seq, event_name, event_at, received_at, must_follow_event_id) AS (\n  VALUES\n    ('O900-C1', 'O-900', 'cart',      4100, 'cart_created',                   '2026-04-01 00:00:25+00'::timestamptz, '2026-03-31 23:59:52+00'::timestamptz, NULL),\n    ('O900-C2', 'O-900', 'cart',      4101, 'checkout_submitted',             '2026-04-01 00:00:40+00'::timestamptz, '2026-03-31 23:59:58+00'::timestamptz, 'O900-C1'),\n    ('O900-P1', 'O-900', 'payment',   2200, 'payment_authorization_requested','2026-03-31 23:59:12+00'::timestamptz, '2026-04-01 00:00:03+00'::timestamptz, 'O900-C2'),\n    ('O900-P2', 'O-900', 'payment',   2201, 'payment_authorized',             '2026-03-31 23:59:20+00'::timestamptz, '2026-04-01 00:00:11+00'::timestamptz, 'O900-P1'),\n    ('O900-F1', 'O-900', 'warehouse',    98, 'fulfillment_released',           '2026-04-01 00:00:19+00'::timestamptz, '2026-04-01 00:00:22+00'::timestamptz, 'O900-P2'),\n\n    ('O901-C1', 'O-901', 'cart',      4102, 'checkout_submitted',             '2026-04-01 00:01:50+00'::timestamptz, '2026-04-01 00:01:16+00'::timestamptz, NULL),\n    ('O901-P1', 'O-901', 'payment',   2202, 'payment_authorization_requested','2026-04-01 00:00:30+00'::timestamptz, '2026-04-01 00:01:25+00'::timestamptz, 'O901-C1'),\n    ('O901-P2', 'O-901', 'payment',   2203, 'payment_authorized',             '2026-04-01 00:00:40+00'::timestamptz, '2026-04-01 00:01:35+00'::timestamptz, 'O901-P1'),\n    ('O901-F1', 'O-901', 'warehouse',    99, 'fulfillment_released',           '2026-04-01 00:01:32+00'::timestamptz, '2026-04-01 00:01:32+00'::timestamptz, 'O901-P2')\n)\nSELECT *\nFROM events\nORDER BY received_at, event_id;"
+          }
+        ]
+      },
+      {
+        "id": "measure-inversions-against-causal-links",
+        "heading": "Measure inversions against causal links",
+        "paragraphs": [
+          "The diagnostic is to join each event to the event it must follow and compute two gaps. The event-time gap asks whether the child’s producer timestamp is after the parent’s producer timestamp. The receive-time gap asks whether the collector observed the child after the parent.",
+          "For a causal edge, a negative event-time gap means the producer timestamps contradict the dependency. A negative receive-time gap means the log or collector observed the dependent record before its predecessor. Those are different failures.",
+          "For O-900, the edge from checkout_submitted to payment_authorization_requested has an event-time gap of negative 88 seconds. Payment appears to happen before checkout. But the receive-time gap is positive 5 seconds: the collector observed checkout first, then the payment request. Combined with stable payment producer offsets, this points to clock disagreement rather than log reordering.",
+          "For O-901, the edge from payment_authorized to fulfillment_released has a positive event-time gap of 52 seconds, but a negative receive-time gap of 3 seconds. The timestamps do not create the problem; the log observation order does. That is the row to treat as a genuine event-log reordering case."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "WITH events(event_id, order_id, producer, producer_seq, event_name, event_at, received_at, must_follow_event_id) AS (\n  VALUES\n    ('O900-C1', 'O-900', 'cart',      4100, 'cart_created',                   '2026-04-01 00:00:25+00'::timestamptz, '2026-03-31 23:59:52+00'::timestamptz, NULL),\n    ('O900-C2', 'O-900', 'cart',      4101, 'checkout_submitted',             '2026-04-01 00:00:40+00'::timestamptz, '2026-03-31 23:59:58+00'::timestamptz, 'O900-C1'),\n    ('O900-P1', 'O-900', 'payment',   2200, 'payment_authorization_requested','2026-03-31 23:59:12+00'::timestamptz, '2026-04-01 00:00:03+00'::timestamptz, 'O900-C2'),\n    ('O900-P2', 'O-900', 'payment',   2201, 'payment_authorized',             '2026-03-31 23:59:20+00'::timestamptz, '2026-04-01 00:00:11+00'::timestamptz, 'O900-P1'),\n    ('O900-F1', 'O-900', 'warehouse',    98, 'fulfillment_released',           '2026-04-01 00:00:19+00'::timestamptz, '2026-04-01 00:00:22+00'::timestamptz, 'O900-P2'),\n    ('O901-C1', 'O-901', 'cart',      4102, 'checkout_submitted',             '2026-04-01 00:01:50+00'::timestamptz, '2026-04-01 00:01:16+00'::timestamptz, NULL),\n    ('O901-P1', 'O-901', 'payment',   2202, 'payment_authorization_requested','2026-04-01 00:00:30+00'::timestamptz, '2026-04-01 00:01:25+00'::timestamptz, 'O901-C1'),\n    ('O901-P2', 'O-901', 'payment',   2203, 'payment_authorized',             '2026-04-01 00:00:40+00'::timestamptz, '2026-04-01 00:01:35+00'::timestamptz, 'O901-P1'),\n    ('O901-F1', 'O-901', 'warehouse',    99, 'fulfillment_released',           '2026-04-01 00:01:32+00'::timestamptz, '2026-04-01 00:01:32+00'::timestamptz, 'O901-P2')\n), causal_edges AS (\n  SELECT\n    child.order_id,\n    parent.event_id AS parent_event_id,\n    parent.event_name AS parent_event_name,\n    child.event_id AS child_event_id,\n    child.event_name AS child_event_name,\n    EXTRACT(EPOCH FROM child.event_at - parent.event_at) AS event_gap_seconds,\n    EXTRACT(EPOCH FROM child.received_at - parent.received_at) AS receive_gap_seconds\n  FROM events child\n  JOIN events parent\n    ON child.must_follow_event_id = parent.event_id\n)\nSELECT\n  order_id,\n  parent_event_id,\n  child_event_id,\n  event_gap_seconds,\n  receive_gap_seconds,\n  CASE\n    WHEN event_gap_seconds < 0 AND receive_gap_seconds >= 0 THEN 'likely_clock_disagreement'\n    WHEN receive_gap_seconds < 0 THEN 'genuine_log_reordering'\n    ELSE 'ordered_by_both_clocks'\n  END AS diagnosis\nFROM causal_edges\nORDER BY order_id, child_event_id;"
+          }
+        ]
+      },
+      {
+        "id": "use-producer-offsets-as-supporting-evidence",
+        "heading": "Use producer offsets as supporting evidence, not as proof",
+        "paragraphs": [
+          "The difference between event_at and received_at is not a pure clock offset. It also includes network delay, buffering, batching, retries, and collector delay. Still, it is useful as supporting evidence when it is stable by producer and large enough to explain an apparent inversion.",
+          "In the fixture, cart events are stamped 33 and 42 seconds after they are received. Payment events for O-900 are stamped 51 seconds before they are received. That roughly 84 to 93 second spread is enough to explain the negative 88 second event-time gap between checkout and payment request. The causal reference and receive order agree; only the producer clocks disagree.",
+          "For O-901, the fulfillment event is received 3 seconds before the payment authorization event it must follow. Looking at producer offsets does not remove that receive-order inversion. A clock adjustment may help reconstruct event time, but it does not change the fact that the log presented the child before the parent.",
+          "This is where many pipelines go wrong. They create one canonical ordering rule, usually ORDER BY event_at, and apply it everywhere. That may be acceptable for user-facing timelines after correction, but it is unsafe for diagnosing ingestion behavior. Keep separate columns for producer time, collector time, append position, and modeled causal order."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "WITH events(event_id, order_id, producer, producer_seq, event_name, event_at, received_at, must_follow_event_id) AS (\n  VALUES\n    ('O900-C1', 'O-900', 'cart',      4100, 'cart_created',                   '2026-04-01 00:00:25+00'::timestamptz, '2026-03-31 23:59:52+00'::timestamptz, NULL),\n    ('O900-C2', 'O-900', 'cart',      4101, 'checkout_submitted',             '2026-04-01 00:00:40+00'::timestamptz, '2026-03-31 23:59:58+00'::timestamptz, 'O900-C1'),\n    ('O900-P1', 'O-900', 'payment',   2200, 'payment_authorization_requested','2026-03-31 23:59:12+00'::timestamptz, '2026-04-01 00:00:03+00'::timestamptz, 'O900-C2'),\n    ('O900-P2', 'O-900', 'payment',   2201, 'payment_authorized',             '2026-03-31 23:59:20+00'::timestamptz, '2026-04-01 00:00:11+00'::timestamptz, 'O900-P1'),\n    ('O900-F1', 'O-900', 'warehouse',    98, 'fulfillment_released',           '2026-04-01 00:00:19+00'::timestamptz, '2026-04-01 00:00:22+00'::timestamptz, 'O900-P2'),\n    ('O901-C1', 'O-901', 'cart',      4102, 'checkout_submitted',             '2026-04-01 00:01:50+00'::timestamptz, '2026-04-01 00:01:16+00'::timestamptz, NULL),\n    ('O901-P1', 'O-901', 'payment',   2202, 'payment_authorization_requested','2026-04-01 00:00:30+00'::timestamptz, '2026-04-01 00:01:25+00'::timestamptz, 'O901-C1'),\n    ('O901-P2', 'O-901', 'payment',   2203, 'payment_authorized',             '2026-04-01 00:00:40+00'::timestamptz, '2026-04-01 00:01:35+00'::timestamptz, 'O901-P1'),\n    ('O901-F1', 'O-901', 'warehouse',    99, 'fulfillment_released',           '2026-04-01 00:01:32+00'::timestamptz, '2026-04-01 00:01:32+00'::timestamptz, 'O901-P2')\n)\nSELECT\n  producer,\n  event_id,\n  producer_seq,\n  EXTRACT(EPOCH FROM event_at - received_at) AS producer_minus_collector_seconds,\n  EXTRACT(EPOCH FROM event_at - LAG(event_at) OVER (PARTITION BY producer ORDER BY producer_seq)) AS event_gap_within_producer_seconds\nFROM events\nORDER BY producer, producer_seq;"
+          }
+        ]
+      },
+      {
+        "id": "classification-rules-for-practitioners",
+        "heading": "Classification rules for practitioners",
+        "paragraphs": [
+          "A practical classifier does not need to infer perfect global truth. It needs to preserve uncertainty while separating the remediation path. Clock disagreement is usually fixed by better timestamp capture, clock synchronization, offset estimation, or downstream modeling that avoids treating producer time as a total order. Genuine log reordering is usually handled by buffering, idempotent state transitions, causal joins, sequence checks, or consumer logic that tolerates parent records arriving after child records.",
+          "Classify an apparent inversion as likely clock disagreement when the causal dependency is valid, the collector or append order is not inverted, producer sequence numbers are monotonic, and per-producer event_at minus received_at values are stable enough to explain the gap. Classify it as genuine log reordering when the receive or append order conflicts with a causal edge, especially when event_at does not show the same inversion.",
+          "Classify it as ambiguous when you do not have independent ordering evidence. Two raw timestamps from two machines are rarely enough. If event A has 12:00:01 and event B has 12:00:00, but they came from different producers and there is no parent ID, sequence, version, or state rule, the data model cannot prove which happened first.",
+          "Streaming systems often include event-time concepts such as windows and watermarks; Spark Structured Streaming documentation is one example. Those features are useful, but they do not remove the modeling responsibility. A watermark can decide how long to wait for late data, while this diagnostic decides whether an observed inversion should be interpreted as clock disagreement, log reordering, or ambiguity."
+        ],
+        "bullets": [
+          "Do not sort by event_at and call the result causal order.",
+          "Do not use received_at as event time; it is observation time.",
+          "Do not collapse producer time, collector time, and append position into one field.",
+          "Do store parent event IDs, producer sequence numbers, or entity versions when the business process has causal steps.",
+          "Do make the “ambiguous” state explicit when the evidence is insufficient."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "modeling-outcome",
+        "heading": "The modeling outcome",
+        "paragraphs": [
+          "The durable data-modeling pattern is to keep multiple time and order fields instead of forcing one timestamp to answer every question. A fact table or event table can expose event_at, received_at, producer, producer_seq, append_offset, and must_follow_event_id where those fields exist. A derived diagnostic view can then classify edges as ordered, likely clock disagreement, genuine log reordering, or ambiguous.",
+          "For O-900, the correct outcome is not to rewrite history so payment literally happened before checkout. The better outcome is to flag a cross-producer clock disagreement and avoid using raw event_at as a total order across cart and payment. For O-901, the correct outcome is not to blame clocks. The log presented fulfillment before its required authorization record, so consumers that assume causal arrival order are unsafe.",
+          "This separation matters because the fixes differ. Clock disagreement calls for timestamp semantics and possibly offset-aware ordering. Genuine log reordering calls for state handling that can accept child-before-parent delivery without corrupting the modeled entity. Mixing them creates pipelines that are simultaneously overconfident about time and underprepared for disorder."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      }
+    ],
+    "takeaways": [
+      "Separate timestamp disagreement from log-order disagreement by comparing event_at, received_at, and independent causal evidence.",
+      "A negative event-time gap with a nonnegative receive-time gap often points to clock disagreement, especially when producer offsets are stable enough to explain the gap.",
+      "A negative receive-time or append-order gap across a required causal edge is genuine event-log reordering, even if producer timestamps look reasonable.",
+      "Keep producer time, collector time, append position, sequence numbers, and causal links as distinct fields; one timestamp cannot safely answer every ordering question."
+    ],
+    "sources": [
+      {
+        "title": "Structured Streaming Programming Guide - Spark 4.2.0 Documentation",
+        "url": "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html"
+      },
+      {
+        "title": "PostgreSQL: Documentation: 18: 3.5. Window Functions",
+        "url": "https://www.postgresql.org/docs/current/tutorial-window.html"
+      },
+      {
+        "title": "PostgreSQL: Documentation: 18: 8.5. Date/Time Types",
+        "url": "https://www.postgresql.org/docs/current/datatype-datetime.html"
+      }
+    ],
+    "requiresVerification": false,
+    "verificationNotes": []
+  },
+  {
+    "slug": "late-arriving-data-in-closed-reporting-periods",
+    "title": "Late-arriving data in closed reporting periods",
+    "description": "A practical guide to defining correction windows and revised totals for late-arriving facts without silently changing closed reporting periods.",
+    "primaryKeyword": "Late-arriving data in closed reporting periods",
+    "relatedKeywords": [
+      "Late-arriving data in closed reporting periods"
+    ],
+    "category": "Data Modeling",
+    "level": "Intermediate",
+    "readTime": "7 min",
+    "datePublished": "2026-12-01",
+    "dateModified": "2026-12-01",
+    "canonicalUrl": "https://jwatterson.com/writing/late-arriving-data-in-closed-reporting-periods",
+    "status": "published",
+    "sourceHash": "5fc97375e8cdf1d9",
+    "lead": "Late-arriving data is not just a pipeline freshness problem. It is a reporting contract problem. Once a monthly, weekly, or daily period is closed, a team needs to know whether new facts can still revise that period, when those revisions stop, and how readers can distinguish an original published total from a revised total. This guide uses a small hypothetical retail-order fixture to define correction windows and revised totals explicitly.",
+    "sections": [
+      {
+        "id": "the-problem-with-silent-history-changes",
+        "heading": "The problem with silent history changes",
+        "paragraphs": [
+          "A closed reporting period does not mean that all facts belonging to that period have arrived. It usually means the organization has published a number and started making decisions from it. Orders may be delayed by upstream batch transfers, customer events may be retried, payment captures may arrive after midnight, and source systems may replay historical rows.",
+          "The modeling mistake is to treat every late fact the same way. If a table is partitioned by event date and dashboards always read the latest state, a late October order recorded on November 2 can quietly change the October total. That might be correct for analytics, but it is dangerous for reporting unless the revision is named. A finance user who downloaded the October report on November 2 and another user who opened the dashboard on November 8 may both say they are looking at October revenue while seeing different numbers.",
+          "The useful distinction is not simply open versus closed. A better contract has at least three states: initial published total, revised total within a correction window, and out-of-window exception. The correction window says how long a closed period remains eligible for normal revision. The revised total says which as-of point produced the number. The out-of-window exception says that a fact belongs to an older period but is no longer allowed to alter the ordinary revised total without a deliberate restatement policy."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      },
+      {
+        "id": "fixture-and-policy",
+        "heading": "A timestamped fixture and an explicit policy",
+        "paragraphs": [
+          "The following fixture is hypothetical. It represents retail order events recorded in UTC. The model uses two separate timestamps. event_time is when the order event happened for reporting purposes. recorded_at is when the warehouse learned about the event. This article assumes the event_time value is already trusted enough for period assignment; clock disagreement and effective-time modeling are separate problems.",
+          "Define the reporting policy before writing aggregation SQL. For this example, the October 2026 reporting period is [2026-10-01 00:00:00 UTC, 2026-11-01 00:00:00 UTC). The initial October report is published at 2026-11-02 09:00:00 UTC. The correction window remains open until 2026-11-08 00:00:00 UTC, exclusive. A fact with October event_time and recorded_at before the correction cutoff can appear in a normal October revision. A fact with October event_time and recorded_at on or after the cutoff becomes an out-of-window exception.",
+          "The troublesome boundaries are intentional. One order happens just after October begins. One happens just before October ends but is recorded after midnight on November 1. One arrives after the initial report but before the correction cutoff. One happens just after October ends and must not be pulled into October merely because it is close to the boundary. One October order arrives after the correction window has closed."
+        ],
+        "bullets": [
+          "Period assignment uses event_time, not recorded_at.",
+          "Revision eligibility uses recorded_at, not event_time.",
+          "The October period is half-open: event_time greater than or equal to the start and less than the next period start.",
+          "The correction cutoff is also half-open: recorded_at earlier than the cutoff is eligible; recorded_at at or after the cutoff is not."
+        ],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "WITH events(event_id, order_id, event_time, recorded_at, amount) AS (\n  VALUES\n    ('e1', 'A100', TIMESTAMPTZ '2026-10-01 00:05:00+00', TIMESTAMPTZ '2026-10-01 00:06:00+00', 100::numeric),\n    ('e2', 'B200', TIMESTAMPTZ '2026-10-31 23:50:00+00', TIMESTAMPTZ '2026-11-01 00:10:00+00', 80::numeric),\n    ('e3', 'C300', TIMESTAMPTZ '2026-10-31 23:58:00+00', TIMESTAMPTZ '2026-11-02 10:00:00+00', 40::numeric),\n    ('e4', 'D400', TIMESTAMPTZ '2026-11-01 00:02:00+00', TIMESTAMPTZ '2026-11-01 00:03:00+00', 70::numeric),\n    ('e5', 'E500', TIMESTAMPTZ '2026-09-30 23:59:00+00', TIMESTAMPTZ '2026-10-01 00:04:00+00', 60::numeric),\n    ('e6', 'F600', TIMESTAMPTZ '2026-10-15 12:00:00+00', TIMESTAMPTZ '2026-11-09 08:00:00+00', 30::numeric)\n), october_policy AS (\n  SELECT\n    TIMESTAMPTZ '2026-10-01 00:00:00+00' AS period_start,\n    TIMESTAMPTZ '2026-11-01 00:00:00+00' AS period_end,\n    TIMESTAMPTZ '2026-11-02 09:00:00+00' AS initial_publish_at,\n    TIMESTAMPTZ '2026-11-08 00:00:00+00' AS correction_cutoff\n)\nSELECT\n  event_id,\n  order_id,\n  event_time,\n  recorded_at,\n  amount\nFROM events, october_policy\nWHERE event_time >= period_start\n  AND event_time < period_end\nORDER BY event_time;"
+          }
+        ]
+      },
+      {
+        "id": "compute-named-revisions",
+        "heading": "Compute named revisions instead of one mutable total",
+        "paragraphs": [
+          "The reporting table should not expose a single unnamed October total if that total can change after publication. A practical pattern is to store or compute totals by period and revision. The revision label is part of the data product. For the fixture above, the initial October total is the sum of October events recorded by 2026-11-02 09:00:00 UTC. That includes e1 and e2: 100 + 80 = 180. It excludes e3 because e3 was recorded one hour after the initial report. It excludes e4 because e4 belongs to November. It excludes e5 because e5 belongs to September. It excludes e6 because e6 had not been recorded yet.",
+          "The revised-final October total at the correction cutoff includes October events recorded before 2026-11-08 00:00:00 UTC. That includes e1, e2, and e3: 100 + 80 + 40 = 220. It still excludes e6 because e6 was recorded on November 9, after the normal correction window. The difference between the initial and revised-final total is +40, and it is explainable by one event: e3.",
+          "This structure avoids a common ambiguity: saying that October revenue is 220 without saying whether that is the initial number, a corrected number, or a restated number. Consumers can choose the revision appropriate to their decision. Operational reviews might use revised-final. A board packet might preserve the initially published number and separately disclose revisions. The model does not decide the governance policy, but it prevents the data layer from hiding the difference."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "WITH events(event_id, order_id, event_time, recorded_at, amount) AS (\n  VALUES\n    ('e1', 'A100', TIMESTAMPTZ '2026-10-01 00:05:00+00', TIMESTAMPTZ '2026-10-01 00:06:00+00', 100::numeric),\n    ('e2', 'B200', TIMESTAMPTZ '2026-10-31 23:50:00+00', TIMESTAMPTZ '2026-11-01 00:10:00+00', 80::numeric),\n    ('e3', 'C300', TIMESTAMPTZ '2026-10-31 23:58:00+00', TIMESTAMPTZ '2026-11-02 10:00:00+00', 40::numeric),\n    ('e4', 'D400', TIMESTAMPTZ '2026-11-01 00:02:00+00', TIMESTAMPTZ '2026-11-01 00:03:00+00', 70::numeric),\n    ('e5', 'E500', TIMESTAMPTZ '2026-09-30 23:59:00+00', TIMESTAMPTZ '2026-10-01 00:04:00+00', 60::numeric),\n    ('e6', 'F600', TIMESTAMPTZ '2026-10-15 12:00:00+00', TIMESTAMPTZ '2026-11-09 08:00:00+00', 30::numeric)\n), october_policy AS (\n  SELECT\n    TIMESTAMPTZ '2026-10-01 00:00:00+00' AS period_start,\n    TIMESTAMPTZ '2026-11-01 00:00:00+00' AS period_end,\n    TIMESTAMPTZ '2026-11-02 09:00:00+00' AS initial_publish_at,\n    TIMESTAMPTZ '2026-11-08 00:00:00+00' AS correction_cutoff\n), revisions(revision_name, as_of_at) AS (\n  VALUES\n    ('initial', TIMESTAMPTZ '2026-11-02 09:00:00+00'),\n    ('revised-final', TIMESTAMPTZ '2026-11-08 00:00:00+00')\n)\nSELECT\n  r.revision_name,\n  r.as_of_at,\n  SUM(e.amount) AS october_total\nFROM revisions r\nCROSS JOIN october_policy p\nJOIN events e\n  ON e.event_time >= p.period_start\n AND e.event_time < p.period_end\n AND e.recorded_at <= r.as_of_at\n AND e.recorded_at < p.correction_cutoff\nGROUP BY r.revision_name, r.as_of_at\nORDER BY r.as_of_at;"
+          }
+        ]
+      },
+      {
+        "id": "classify-late-facts-before-aggregating",
+        "heading": "Classify late facts before aggregating",
+        "paragraphs": [
+          "A diagnostic classification table is often more useful than another dashboard tile. It explains why a row did or did not affect a closed period. For the October fixture, each event can be classified relative to the October policy before any metric is summed.",
+          "The expected classification is straightforward. e1 and e2 are included in the initial total. e3 is a within-window correction because it belongs to October and arrived after the initial publication but before the cutoff. e4 belongs to another period because its event_time is November 1 at 00:02 UTC. e5 belongs to another period because its event_time is September 30. e6 is an out-of-window exception because it belongs to October but was recorded after the correction cutoff.",
+          "This classification should be visible somewhere durable: a reconciliation table, a report footnote, or an audit model. Without it, engineers end up debugging by rerunning old snapshots and comparing dashboard screenshots. With it, the question changes from why did October change to which rows moved October from 180 to 220, and which rows were excluded from normal revision."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "WITH events(event_id, order_id, event_time, recorded_at, amount) AS (\n  VALUES\n    ('e1', 'A100', TIMESTAMPTZ '2026-10-01 00:05:00+00', TIMESTAMPTZ '2026-10-01 00:06:00+00', 100::numeric),\n    ('e2', 'B200', TIMESTAMPTZ '2026-10-31 23:50:00+00', TIMESTAMPTZ '2026-11-01 00:10:00+00', 80::numeric),\n    ('e3', 'C300', TIMESTAMPTZ '2026-10-31 23:58:00+00', TIMESTAMPTZ '2026-11-02 10:00:00+00', 40::numeric),\n    ('e4', 'D400', TIMESTAMPTZ '2026-11-01 00:02:00+00', TIMESTAMPTZ '2026-11-01 00:03:00+00', 70::numeric),\n    ('e5', 'E500', TIMESTAMPTZ '2026-09-30 23:59:00+00', TIMESTAMPTZ '2026-10-01 00:04:00+00', 60::numeric),\n    ('e6', 'F600', TIMESTAMPTZ '2026-10-15 12:00:00+00', TIMESTAMPTZ '2026-11-09 08:00:00+00', 30::numeric)\n), october_policy AS (\n  SELECT\n    TIMESTAMPTZ '2026-10-01 00:00:00+00' AS period_start,\n    TIMESTAMPTZ '2026-11-01 00:00:00+00' AS period_end,\n    TIMESTAMPTZ '2026-11-02 09:00:00+00' AS initial_publish_at,\n    TIMESTAMPTZ '2026-11-08 00:00:00+00' AS correction_cutoff\n)\nSELECT\n  e.event_id,\n  e.order_id,\n  e.amount,\n  CASE\n    WHEN e.event_time < p.period_start OR e.event_time >= p.period_end\n      THEN 'belongs-to-another-period'\n    WHEN e.recorded_at <= p.initial_publish_at\n      THEN 'included-in-initial-total'\n    WHEN e.recorded_at < p.correction_cutoff\n      THEN 'within-correction-window'\n    ELSE 'out-of-window-exception'\n  END AS october_classification\nFROM events e\nCROSS JOIN october_policy p\nORDER BY e.event_id;"
+          }
+        ]
+      },
+      {
+        "id": "model-the-contract-not-the-schedule",
+        "heading": "Model the contract, not the schedule",
+        "paragraphs": [
+          "Correction windows are sometimes confused with orchestration schedules. A daily job, an hourly ingestion task, and a streaming watermark may all affect when data becomes available, but they are not the reporting contract. The contract should be expressible without naming a scheduler: period_start, period_end, initial_publish_at, correction_cutoff, revision_name, as_of_at, and revision_status are enough for many reporting models.",
+          "A compact table design separates the policy from the facts. A period_policy table can define one row per reporting period, including the initial publication timestamp and correction cutoff. A period_revision table can define named revisions such as initial, revised-final, and restated. A fact table can keep event_time and recorded_at. Aggregations then join facts to the relevant period and revision rules. This keeps late-arrival logic out of individual dashboards.",
+          "There are tradeoffs. A short correction window makes reports stable sooner but increases the number of out-of-window exceptions. A long window captures more late data but prolongs the time when closed-period totals can legitimately change. A restatement process handles material late facts after the cutoff, but it should be visibly different from routine correction. The important modeling choice is to avoid an unnamed latest total for periods whose numbers have already been published.",
+          "Use precise timestamp types and half-open boundaries. PostgreSQL documents timestamp and date/time behavior, and its window-function documentation is useful when comparing revisions or computing deltas across ordered as-of points. In streaming systems, the Spark Structured Streaming guide discusses event-time processing and watermarking, which is related to managing late data in aggregations. Those mechanisms can help implementation, but they do not replace the need to define reporting-period revision semantics."
+        ],
+        "bullets": [
+          "Store event_time and recorded_at separately.",
+          "Use half-open period boundaries to avoid double-counting midnight events.",
+          "Expose revision names in downstream reporting tables.",
+          "Route out-of-window facts to an exception or restatement process instead of silently changing closed totals.",
+          "Make the as-of timestamp visible whenever a closed-period total is shown."
+        ],
+        "codeExamples": []
+      }
+    ],
+    "takeaways": [
+      "Closed periods still need explicit revision semantics; otherwise late-arriving facts can silently change published numbers.",
+      "A correction window defines how long late facts may revise a closed period under the normal reporting process.",
+      "Revised totals should be named and timestamped, such as initial and revised-final, rather than exposed as one mutable total.",
+      "Classifying facts as initial, within-window correction, another-period, or out-of-window exception makes reconciliation explainable."
+    ],
+    "sources": [
+      {
+        "title": "PostgreSQL: Documentation: 18: 3.5. Window Functions",
+        "url": "https://www.postgresql.org/docs/current/tutorial-window.html"
+      },
+      {
+        "title": "PostgreSQL: Documentation: 18: 8.5. Date/Time Types",
+        "url": "https://www.postgresql.org/docs/current/datatype-datetime.html"
+      },
+      {
+        "title": "Structured Streaming Programming Guide - Spark 4.2.0 Documentation",
+        "url": "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html"
+      }
+    ],
+    "requiresVerification": false,
+    "verificationNotes": []
+  },
+  {
+    "slug": "effective-time-versus-recorded-time",
+    "title": "Effective time versus recorded time",
+    "description": "A practical guide to separating when a fact was true from when it became known, using a small hypothetical retail fixture and SQL-style predicates.",
+    "primaryKeyword": "Effective time versus recorded time",
+    "relatedKeywords": [
+      "Effective time versus recorded time"
+    ],
+    "category": "Data Modeling",
+    "level": "Intermediate",
+    "readTime": "7 min read",
+    "datePublished": "2026-12-01",
+    "dateModified": "2026-12-01",
+    "canonicalUrl": "https://jwatterson.com/writing/effective-time-versus-recorded-time",
+    "status": "published",
+    "sourceHash": "c291241e92a1f2b0",
+    "lead": "A fact can have two honest timestamps. One says when the fact was true in the business world. The other says when a system learned, stored, or accepted that fact. Data models break when those two timestamps are collapsed into one column and downstream users are forced to guess which meaning was intended.",
+    "sections": [
+      {
+        "id": "two-clocks-one-fact",
+        "heading": "Two clocks for one fact",
+        "paragraphs": [
+          "Effective time is the time a fact applies to the business domain. If a customer became eligible for gold loyalty benefits at 2026-03-31 23:30:00 UTC, that is the effective time for the eligibility fact, even if no warehouse table knew it yet.",
+          "Recorded time is the time the fact became known to the recording system. It might be an ingestion timestamp, an application write timestamp, or the time a source system emitted a change record. Recorded time is about knowledge, not truth. A fact can be recorded before it becomes effective, such as a scheduled price change. A fact can also be recorded after it became effective, such as a delayed eligibility update.",
+          "This distinction is related to event time versus processing time, but it is not the same modeling decision. Event time usually asks when an event occurred versus when the pipeline processed it. Effective time versus recorded time asks when a fact was true versus when that truth became available to a system. An order can have an order event time, a warehouse load time, and a separate customer-tier effective time used to interpret that order."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      },
+      {
+        "id": "hypothetical-retail-fixture",
+        "heading": "A hypothetical retail fixture with awkward boundaries",
+        "paragraphs": [
+          "Consider a hypothetical retail dataset for customer loyalty tiers. The fixture is intentionally small, but it includes the cases that expose the modeling problem: a future-dated fact recorded before it is true, a late fact recorded after it was already true, and orders straddling a month boundary.",
+          "All timestamps below are expressed with an explicit UTC offset. The PostgreSQL documentation describes date and time types, including timestamp variants; the important modeling point here is not the vendor syntax, but that timestamps should have a clearly documented meaning and time zone convention."
+        ],
+        "bullets": [
+          "Customer C-100 is bronze starting 2026-03-01 00:00:00 UTC. The system records that fact at the same time.",
+          "On 2026-03-25, the system records that C-100 will become silver at 2026-04-01 00:00:00 UTC. The fact is known before it is effective.",
+          "On 2026-04-02, the system records that C-100 actually became gold at 2026-03-31 23:30:00 UTC. The fact is effective before it is known.",
+          "Order O-9001 occurs at 2026-03-31 23:45:00 UTC, fifteen minutes after the gold effective time but before the gold fact is recorded.",
+          "Order O-9002 occurs at 2026-04-01 00:15:00 UTC, after the scheduled silver effective time."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "querying-with-both-predicates",
+        "heading": "Querying with both predicates",
+        "paragraphs": [
+          "The safe pattern is to ask two separate questions. First: which facts were effective at the business time being evaluated? Second: which of those facts had been recorded by the knowledge cutoff?",
+          "The following PostgreSQL-style query is illustrative. It uses timestamp literals and window functions to show the predicates. It is not evidence that this exact text has been executed in a particular database environment. The fixture is self-contained so the expected result can be checked by reading the timestamps.",
+          "For final truth using all currently available facts, O-9001 maps to gold because gold was effective at 2026-03-31 23:30:00 UTC, before the order occurred. For a report reconstructed as it was known at 2026-04-01 12:00:00 UTC, O-9001 maps to bronze because the gold fact had not been recorded yet, and silver was not effective until after the order. O-9002 maps to silver in both views because silver was recorded before the cutoff and effective before the order."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "WITH tier_events AS (\n  SELECT *\n  FROM (VALUES\n    ('C-100', 'bronze', TIMESTAMPTZ '2026-03-01 00:00:00+00', TIMESTAMPTZ '2026-03-01 00:00:00+00'),\n    ('C-100', 'silver', TIMESTAMPTZ '2026-04-01 00:00:00+00', TIMESTAMPTZ '2026-03-25 09:00:00+00'),\n    ('C-100', 'gold',   TIMESTAMPTZ '2026-03-31 23:30:00+00', TIMESTAMPTZ '2026-04-02 08:00:00+00')\n  ) AS t(customer_id, tier, effective_at, recorded_at)\n),\norders AS (\n  SELECT *\n  FROM (VALUES\n    ('O-9001', 'C-100', TIMESTAMPTZ '2026-03-31 23:45:00+00'),\n    ('O-9002', 'C-100', TIMESTAMPTZ '2026-04-01 00:15:00+00')\n  ) AS o(order_id, customer_id, order_effective_at)\n),\nfinal_candidates AS (\n  SELECT\n    o.order_id,\n    t.tier,\n    ROW_NUMBER() OVER (\n      PARTITION BY o.order_id\n      ORDER BY t.effective_at DESC, t.recorded_at DESC\n    ) AS rn\n  FROM orders o\n  JOIN tier_events t\n    ON t.customer_id = o.customer_id\n   AND t.effective_at <= o.order_effective_at\n),\nknown_candidates AS (\n  SELECT\n    o.order_id,\n    t.tier,\n    ROW_NUMBER() OVER (\n      PARTITION BY o.order_id\n      ORDER BY t.effective_at DESC, t.recorded_at DESC\n    ) AS rn\n  FROM orders o\n  JOIN tier_events t\n    ON t.customer_id = o.customer_id\n   AND t.effective_at <= o.order_effective_at\n   AND t.recorded_at <= TIMESTAMPTZ '2026-04-01 12:00:00+00'\n)\nSELECT\n  o.order_id,\n  o.order_effective_at,\n  f.tier AS tier_using_final_knowledge,\n  k.tier AS tier_known_at_2026_04_01_noon_utc\nFROM orders o\nLEFT JOIN final_candidates f\n  ON f.order_id = o.order_id AND f.rn = 1\nLEFT JOIN known_candidates k\n  ON k.order_id = o.order_id AND k.rn = 1\nORDER BY o.order_id;"
+          }
+        ]
+      },
+      {
+        "id": "expected-result-and-interpretation",
+        "heading": "Expected result and interpretation",
+        "paragraphs": [
+          "The expected result has two rows. O-9001 has tier_using_final_knowledge equal to gold and tier_known_at_2026_04_01_noon_utc equal to bronze. O-9002 has silver for both columns.",
+          "This is not a contradiction. These are answers to different questions. If the business asks, “What tier was the customer entitled to when the order happened, after all known corrections are considered?” the final-knowledge answer is appropriate. If an auditor asks, “What did the dashboard know at noon on April 1?” the recorded-time cutoff is required.",
+          "The same fact table supports both questions only because it stores both timestamps. If the model had only one column named created_at, loaded_at, event_at, or updated_at, the correct predicate would be ambiguous. Ambiguity tends to remain hidden until a late fact crosses a reporting boundary or a future-dated fact is accidentally applied too early."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      },
+      {
+        "id": "counterexample-one-timestamp",
+        "heading": "Counterexample: one timestamp answering two questions",
+        "paragraphs": [
+          "A common wrong query treats recorded_at as if it were the business-effective timestamp. That can be tempting because recorded_at is often populated automatically and has no nulls. But it answers “when did we know?” not “when was it true?”",
+          "In the fixture, grouping tier changes by recorded_at month would put the gold fact in April. That is correct for a change-log volume report, but wrong for a March entitlement question. Conversely, applying the silver record to all analysis as soon as it is recorded on March 25 would incorrectly make the customer silver for March 31 23:45, even though silver is not effective until April 1."
+        ],
+        "bullets": [
+          "Use effective_at when selecting the fact that applies to a business event time.",
+          "Use recorded_at when reconstructing what a system knew at a reporting or audit cutoff.",
+          "Use both when the question contains both ideas, such as “as the business stood on March 31, according to knowledge available on April 1 at noon.”"
+        ],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "-- Counterexample: this answers when tier facts were recorded,\n-- not which tier was effective when an order occurred.\nSELECT\n  DATE_TRUNC('month', recorded_at) AS recorded_month,\n  tier,\n  COUNT(*) AS tier_records\nFROM tier_events\nGROUP BY 1, 2\nORDER BY 1, 2;"
+          }
+        ]
+      },
+      {
+        "id": "modeling-rules",
+        "heading": "Modeling rules that prevent timestamp drift",
+        "paragraphs": [
+          "The practical fix is naming and contract discipline. Do not rely on a generic timestamp name and tribal knowledge. Put the time meaning into the column name, table documentation, tests, and downstream semantic layer.",
+          "A useful fact table often needs at least these concepts: a business time for the thing being measured, an effective time for the descriptive fact being joined, and a recorded time for when the descriptive fact was known. Those columns may be equal for simple events, but equality should be treated as data, not as a modeling assumption.",
+          "This article stops short of full bitemporal modeling. If you need to preserve multiple versions of previously recorded historical knowledge, including corrections to corrections, that is a larger design. The narrower point here is that even a simple model should not confuse the time a fact applies with the time a system learned it."
+        ],
+        "bullets": [
+          "Prefer names such as order_occurred_at, tier_effective_at, and tier_recorded_at over a generic timestamp_at.",
+          "Require an explicit “as of business time” predicate for joins from events to time-varying attributes.",
+          "Require an explicit “as known by recorded time” predicate for reconstructed reports, audit views, or reproducible snapshots.",
+          "Include at least one future-effective row and one late-recorded row in test fixtures. Those two rows catch many accidental timestamp substitutions.",
+          "Document whether timestamps are stored in UTC, source-local time, or a timestamp-with-time-zone type. Mixing conventions makes boundary errors harder to diagnose."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "diagnostic-questions",
+        "heading": "Diagnostic questions for an existing model",
+        "paragraphs": [
+          "When reviewing an existing pipeline or metric, the fastest diagnostic is to ask what each timestamp would do in the fixture above. A model that cannot represent the silver row recorded before it is effective will apply scheduled facts too early. A model that cannot represent the gold row effective before it is recorded will either lose late truth or rewrite history without an audit cutoff.",
+          "Ask these questions before changing code. They separate time semantics from orchestration mechanics and keep the discussion grounded in the business question."
+        ],
+        "bullets": [
+          "If a fact arrives late, should it change historical business results, future reports only, or a separate revised view?",
+          "If a fact is recorded before it becomes true, can queries prevent it from leaking into earlier business events?",
+          "Can the same table answer both “what is true after all current knowledge?” and “what did we know at a previous cutoff?”",
+          "Does every join to a time-varying dimension specify the event time being evaluated?",
+          "Does every reproducibility requirement specify the recorded-time cutoff?"
+        ],
+        "codeExamples": []
+      }
+    ],
+    "takeaways": [
+      "Effective time answers when a fact was true in the business domain; recorded time answers when a system knew or accepted that fact.",
+      "Late-recorded and future-effective rows are the simplest test cases for whether a model has confused the two clocks.",
+      "Most correct queries need an effective-time predicate; reproducible historical views also need a recorded-time cutoff."
+    ],
+    "sources": [
+      {
+        "title": "PostgreSQL: Documentation: 18: 8.5. Date/Time Types",
+        "url": "https://www.postgresql.org/docs/current/datatype-datetime.html"
+      },
+      {
+        "title": "PostgreSQL: Documentation: 18: 3.5. Window Functions",
+        "url": "https://www.postgresql.org/docs/current/tutorial-window.html"
+      },
+      {
+        "title": "Structured Streaming Programming Guide - Spark 4.2.0 Documentation",
+        "url": "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html"
+      }
+    ],
+    "requiresVerification": false,
+    "verificationNotes": []
+  },
+  {
+    "slug": "bitemporal-data-modeling",
+    "title": "Bitemporal data modeling",
+    "description": "A practical guide to representing corrections to previously recorded historical knowledge with valid time, recorded time, half-open intervals, and as-of queries.",
+    "primaryKeyword": "Bitemporal data modeling",
+    "relatedKeywords": [
+      "Bitemporal data modeling",
+      "valid time and transaction time",
+      "bitemporal history"
+    ],
+    "category": "Data Modeling",
+    "level": "Intermediate",
+    "readTime": "8 min",
+    "datePublished": "2026-12-01",
+    "dateModified": "2026-12-01",
+    "canonicalUrl": "https://jwatterson.com/writing/bitemporal-data-modeling",
+    "status": "published",
+    "sourceHash": "d5976183c83a2a7d",
+    "lead": "Bitemporal data modeling is useful when a warehouse must answer two different historical questions at the same time: what was true for the business event, and what did the organization believe when it recorded the fact? This guide focuses on one practical problem: how to represent corrections to previously recorded historical knowledge without overwriting the evidence of earlier belief.",
+    "sections": [
+      {
+        "id": "problem-corrections-are-not-updates",
+        "heading": "The problem: corrections are not ordinary updates",
+        "paragraphs": [
+          "A normal update is destructive. If a customer region, policy tier, tax classification, or account status is overwritten in place, the table can answer the current question but loses an important historical one: what did the organization believe before the correction arrived? That missing answer matters when reconciling reports, explaining why an earlier decision was made, or rebuilding a metric as it was known at a prior close.",
+          "A bitemporal table keeps two time axes. Valid time says when the fact applied to the business entity. Recorded time, also often called transaction time, says when the database or data platform knew and asserted that version of the fact. The detailed distinction between those concepts is background rather than the main deliverable here; see https://jwatterson.com/writing/effective-time-versus-recorded-time/ for that framing. In this article, the practical goal is narrower: store the correction without erasing the incorrect earlier belief.",
+          "The safest mental model is that a correction does not mutate history. It adds a new assertion and closes the recorded-time interval of the assertion it supersedes. Queries then state both an event instant and an as-of recorded instant. Without both, the query is ambiguous."
+        ],
+        "bullets": [
+          "Use valid_from and valid_to to describe when the fact applies to the real-world subject.",
+          "Use recorded_from and recorded_to to describe when that assertion was known by the system.",
+          "Use half-open intervals, inclusive lower bound and exclusive upper bound, to avoid double-counting exact boundaries.",
+          "Treat a correction as a new assertion, not as an overwrite of the prior row."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "fixture-with-troublesome-boundaries",
+        "heading": "A hypothetical fixture with late corrections and boundary changes",
+        "paragraphs": [
+          "Consider a hypothetical retail dataset that assigns a shipping region to a customer. The events intentionally cross awkward boundaries: a change first recorded near a clock-change weekend, a later correction to that same effective instant, a month-end move, and then a correction that moves the month-end boundary backward by four hours. The example uses UTC instants so the bitemporal modeling problem does not depend on local time-zone rules.",
+          "The business subject is customer C-100. The organization first records that the customer entered region NY as of 2026-03-08 07:00:00 UTC. One day later, a correction says that the region at that same valid instant was actually NJ. At the start of April, the organization records a move to PA as valid from 2026-04-01 00:00:00 UTC. On April 2, another correction says the PA move was effective earlier, at 2026-03-31 20:00:00 UTC.",
+          "A current-state table would have only the final answer: PA from 2026-03-31 20:00:00 onward. That is not enough. The table also needs to answer what was believed on March 8, March 10, April 1, and April 3. Those are different recorded-time snapshots."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "-- Illustrative SQL fixture. The timestamp values are UTC instants.\n-- The high timestamp is a portable open-ended sentinel for this example.\nWITH bitemporal_customer_region (\n  assertion_id,\n  customer_id,\n  ship_region,\n  valid_from_utc,\n  valid_to_utc,\n  recorded_from_utc,\n  recorded_to_utc\n) AS (\n  VALUES\n    ('A1', 'C-100', 'NY', TIMESTAMP '2026-03-08 07:00:00', TIMESTAMP '9999-12-31 00:00:00', TIMESTAMP '2026-03-08 06:50:00', TIMESTAMP '2026-03-09 10:00:00'),\n    ('A2', 'C-100', 'NJ', TIMESTAMP '2026-03-08 07:00:00', TIMESTAMP '9999-12-31 00:00:00', TIMESTAMP '2026-03-09 10:00:00', TIMESTAMP '2026-04-01 00:10:00'),\n    ('A3', 'C-100', 'NJ', TIMESTAMP '2026-03-08 07:00:00', TIMESTAMP '2026-04-01 00:00:00', TIMESTAMP '2026-04-01 00:10:00', TIMESTAMP '2026-04-02 15:00:00'),\n    ('A4', 'C-100', 'PA', TIMESTAMP '2026-04-01 00:00:00', TIMESTAMP '9999-12-31 00:00:00', TIMESTAMP '2026-04-01 00:10:00', TIMESTAMP '2026-04-02 15:00:00'),\n    ('A5', 'C-100', 'NJ', TIMESTAMP '2026-03-08 07:00:00', TIMESTAMP '2026-03-31 20:00:00', TIMESTAMP '2026-04-02 15:00:00', TIMESTAMP '9999-12-31 00:00:00'),\n    ('A6', 'C-100', 'PA', TIMESTAMP '2026-03-31 20:00:00', TIMESTAMP '9999-12-31 00:00:00', TIMESTAMP '2026-04-02 15:00:00', TIMESTAMP '9999-12-31 00:00:00')\n)\nSELECT *\nFROM bitemporal_customer_region\nORDER BY recorded_from_utc, valid_from_utc;"
+          }
+        ]
+      },
+      {
+        "id": "read-the-fixture-as-knowledge-versions",
+        "heading": "Read each row as a version of knowledge",
+        "paragraphs": [
+          "Rows A1 and A2 are not two competing current truths. They are two different knowledge versions. A1 says that from 2026-03-08 06:50 until 2026-03-09 10:00, the system believed NY applied starting at 2026-03-08 07:00. A2 closes A1 in recorded time and replaces that belief with NJ for the same valid start. The incorrect NY assertion is still present, but it is no longer active for recorded-time snapshots after the correction.",
+          "Rows A3 and A4 represent the April 1 knowledge state. At 2026-04-01 00:10, the system believed NJ applied until 2026-04-01 00:00 and PA applied from that exact instant forward. Because the intervals are half-open, an event at exactly 2026-04-01 00:00 belongs to PA, while an event one microsecond before that instant belongs to NJ, assuming the engine stores that precision.",
+          "Rows A5 and A6 represent the April 2 corrected knowledge state. The PA boundary moved backward to 2026-03-31 20:00. The earlier April 1 belief is not deleted; its recorded_to value is closed at 2026-04-02 15:00. That is the core bitemporal move: preserve the old belief, close its recorded interval, and insert the corrected valid-time intervals as the new belief."
+        ],
+        "bullets": [
+          "At any one recorded-as-of instant, the valid-time rows for a subject should usually be non-overlapping for a single-valued attribute.",
+          "At a later recorded-as-of instant, the platform may show a different valid-time history because a correction arrived.",
+          "The old row is not wrong to keep. It is evidence of what was known before the correction."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "query-with-two-instants",
+        "heading": "Query with both the event instant and the recorded-as-of instant",
+        "paragraphs": [
+          "The most important bitemporal query pattern has two predicates. The first chooses the valid-time interval containing the business event. The second chooses the recorded-time interval containing the as-of point. If the model represents a single-valued attribute, the query should return zero rows or one row. More than one row means the table has overlapping assertions for that recorded snapshot.",
+          "For an order at 2026-03-08 07:30, the answer changes depending on when the question is asked. As of 2026-03-08 08:00, the organization still believed NY. As of 2026-03-10 00:00, the correction had arrived, so the answer is NJ. The event instant is identical in both questions; only recorded_as_of changes.",
+          "For an order at 2026-03-31 22:00, the answer also changes. As of 2026-04-01 12:00, the system believed the PA move started at 2026-04-01 00:00, so 2026-03-31 22:00 was still NJ. As of 2026-04-03 00:00, the correction had moved the PA boundary backward to 2026-03-31 20:00, so that same order instant is now PA under the corrected history."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "-- Illustrative as-of lookup.\n-- Expected result for the first parameter set: A1, NY.\n-- Expected result for the second parameter set: A2, NJ.\nWITH params AS (\n  SELECT\n    TIMESTAMP '2026-03-08 07:30:00' AS event_at_utc,\n    TIMESTAMP '2026-03-08 08:00:00' AS recorded_as_of_utc\n),\nbitemporal_customer_region (\n  assertion_id, customer_id, ship_region,\n  valid_from_utc, valid_to_utc,\n  recorded_from_utc, recorded_to_utc\n) AS (\n  VALUES\n    ('A1', 'C-100', 'NY', TIMESTAMP '2026-03-08 07:00:00', TIMESTAMP '9999-12-31 00:00:00', TIMESTAMP '2026-03-08 06:50:00', TIMESTAMP '2026-03-09 10:00:00'),\n    ('A2', 'C-100', 'NJ', TIMESTAMP '2026-03-08 07:00:00', TIMESTAMP '9999-12-31 00:00:00', TIMESTAMP '2026-03-09 10:00:00', TIMESTAMP '2026-04-01 00:10:00'),\n    ('A3', 'C-100', 'NJ', TIMESTAMP '2026-03-08 07:00:00', TIMESTAMP '2026-04-01 00:00:00', TIMESTAMP '2026-04-01 00:10:00', TIMESTAMP '2026-04-02 15:00:00'),\n    ('A4', 'C-100', 'PA', TIMESTAMP '2026-04-01 00:00:00', TIMESTAMP '9999-12-31 00:00:00', TIMESTAMP '2026-04-01 00:10:00', TIMESTAMP '2026-04-02 15:00:00'),\n    ('A5', 'C-100', 'NJ', TIMESTAMP '2026-03-08 07:00:00', TIMESTAMP '2026-03-31 20:00:00', TIMESTAMP '2026-04-02 15:00:00', TIMESTAMP '9999-12-31 00:00:00'),\n    ('A6', 'C-100', 'PA', TIMESTAMP '2026-03-31 20:00:00', TIMESTAMP '9999-12-31 00:00:00', TIMESTAMP '2026-04-02 15:00:00', TIMESTAMP '9999-12-31 00:00:00')\n)\nSELECT r.assertion_id, r.customer_id, r.ship_region\nFROM bitemporal_customer_region r\nCROSS JOIN params p\nWHERE r.customer_id = 'C-100'\n  AND p.event_at_utc >= r.valid_from_utc\n  AND p.event_at_utc <  r.valid_to_utc\n  AND p.recorded_as_of_utc >= r.recorded_from_utc\n  AND p.recorded_as_of_utc <  r.recorded_to_utc;"
+          }
+        ]
+      },
+      {
+        "id": "append-only-maintenance-pattern",
+        "heading": "Maintenance pattern: close recorded time, then insert corrected history",
+        "paragraphs": [
+          "When a correction arrives, do not edit the valid_from and valid_to values of the old assertion in place as though the old knowledge never existed. Instead, close the old assertion’s recorded_to at the correction’s recorded instant. Then insert one or more new rows that describe the corrected valid-time history and open their recorded_from at the same recorded instant.",
+          "The number of inserted rows depends on what the correction changes. The March 9 correction changed the region label for an open-ended interval, so one replacement row was enough. The April 1 move split the then-current NJ interval into NJ followed by PA, so two rows were needed. The April 2 correction changed the boundary between NJ and PA, so the April 1 pair was closed in recorded time and replaced by a new pair with the corrected boundary.",
+          "This pattern is append-friendly even if the physical implementation performs an update to set recorded_to on the superseded rows. From a logical perspective, no assertion disappears. Auditability comes from being able to reconstruct each recorded-time snapshot."
+        ],
+        "bullets": [
+          "Choose the recorded_from value from the durable ingestion or assertion time, not from the event’s valid time.",
+          "Close all rows whose recorded interval is being superseded for the affected subject and attribute.",
+          "Insert a complete, non-overlapping valid-time picture for the affected slice of history as the new recorded-time version.",
+          "Keep a source event id, correction reason, or assertion id when available so that later reconciliation can explain why the version exists."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "diagnostics-for-bitemporal-history",
+        "heading": "Diagnostics: uniqueness, overlaps, and missing as-of predicates",
+        "paragraphs": [
+          "A bitemporal table can be syntactically valid while still being analytically unsafe. The first diagnostic is query uniqueness: for a single-valued attribute, a lookup by subject, event_at, and recorded_as_of should not return multiple rows. Multiple matches mean overlapping valid intervals are active in the same recorded snapshot.",
+          "A second diagnostic is interval coverage for important subjects or periods. Some attributes are allowed to have gaps, but gaps should be intentional. If reports assume that a customer always has exactly one shipping region after onboarding, then an as-of snapshot with no matching region for an order instant should be treated as a data quality issue, not silently defaulted.",
+          "A third diagnostic is code review rather than SQL: look for joins that constrain valid time but omit recorded time. That query answers a blended-history question, often accidentally. It may join an old order to a corrected dimension row that nobody knew at the time the original report was produced. Sometimes that is desired, for example when restating history under the newest corrections. But it should be explicit."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "-- Illustrative overlap diagnostic for one recorded snapshot.\n-- Uses a window function pattern; adapt syntax and timestamp types to the target engine.\nWITH snapshot_rows AS (\n  SELECT\n    customer_id,\n    ship_region,\n    valid_from_utc,\n    valid_to_utc,\n    LEAD(valid_from_utc) OVER (\n      PARTITION BY customer_id\n      ORDER BY valid_from_utc, valid_to_utc\n    ) AS next_valid_from_utc\n  FROM bitemporal_customer_region\n  WHERE TIMESTAMP '2026-04-03 00:00:00' >= recorded_from_utc\n    AND TIMESTAMP '2026-04-03 00:00:00' <  recorded_to_utc\n)\nSELECT *\nFROM snapshot_rows\nWHERE next_valid_from_utc IS NOT NULL\n  AND valid_to_utc > next_valid_from_utc;"
+          }
+        ]
+      },
+      {
+        "id": "tradeoffs-and-modeling-choices",
+        "heading": "Tradeoffs and modeling choices",
+        "paragraphs": [
+          "Bitemporal modeling is not free. It increases row counts, complicates joins, and requires every consumer to understand which time question is being asked. That cost is justified when corrections are common enough, or explanations are important enough, that overwriting previous knowledge would create reconciliation pain. It is usually excessive for low-value attributes where only the latest value is ever used.",
+          "The model also forces a choice about granularity. You can model a whole customer profile as one bitemporal row, or model each independently changing attribute in separate bitemporal tables. The whole-row approach is easier to query but creates more version churn because any corrected field versions the entire row. Attribute-specific history is more precise but produces more joins. Many warehouses choose a middle ground by grouping attributes that change together and are consumed together.",
+          "Finally, be deliberate about timestamp types and boundaries. Store comparable instants for recorded time. Use half-open intervals consistently. Avoid local-time ambiguity in stored instants; if the business needs future local scheduling semantics, that is a separate modeling concern from this correction-history pattern. PostgreSQL’s date/time and window-function documentation are useful references for practitioners implementing these patterns in that ecosystem, but the conceptual model is not limited to one database engine."
+        ],
+        "bullets": [
+          "Use bitemporal history where restatement, audit explanation, or reproducible as-of reporting matters.",
+          "Prefer narrow bitemporal entities when only a few attributes receive corrections.",
+          "Document whether each downstream report uses current corrected history or history as known at a prior recorded time."
+        ],
+        "codeExamples": []
+      }
+    ],
+    "takeaways": [
+      "Bitemporal data modeling represents corrections by keeping both the fact’s valid interval and the assertion’s recorded interval.",
+      "A correction should close the recorded-time interval of superseded assertions and insert corrected assertions; it should not erase the earlier belief.",
+      "Every as-of lookup should specify both event_at and recorded_as_of, because the same business instant can have different answers at different knowledge times.",
+      "Half-open intervals make exact boundary instants deterministic and reduce double-counting.",
+      "Diagnostics should look for overlapping valid intervals within a recorded snapshot and for joins that accidentally omit recorded-time predicates."
+    ],
+    "sources": [
+      {
+        "title": "PostgreSQL: Documentation: 18: 8.5. Date/Time Types",
+        "url": "https://www.postgresql.org/docs/current/datatype-datetime.html"
+      },
+      {
+        "title": "PostgreSQL: Documentation: 18: 3.5. Window Functions",
+        "url": "https://www.postgresql.org/docs/current/tutorial-window.html"
+      },
+      {
+        "title": "Structured Streaming Programming Guide - Spark 4.2.0 Documentation",
+        "url": "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html"
+      }
+    ],
+    "requiresVerification": false,
+    "verificationNotes": []
+  },
+  {
+    "slug": "time-zone-identifiers-versus-fixed-offsets",
+    "title": "Time-zone identifiers versus fixed offsets",
+    "description": "A practical guide to modeling future local times without losing the regional rules that make those times interpretable.",
+    "primaryKeyword": "Time-zone identifiers versus fixed offsets",
+    "relatedKeywords": [
+      "Time-zone identifiers versus fixed offsets"
+    ],
+    "category": "Data Modeling",
+    "level": "Intermediate",
+    "readTime": "8 minutes",
+    "datePublished": "2026-12-01",
+    "dateModified": "2026-12-01",
+    "canonicalUrl": "https://jwatterson.com/writing/time-zone-identifiers-versus-fixed-offsets",
+    "status": "published",
+    "sourceHash": "ceb1cd0d61b257fd",
+    "lead": "A fixed offset tells you how one local timestamp maps to UTC at one moment. A time-zone identifier tells you which regional rule set to use when interpreting local times across seasons, political changes, and daylight-saving boundaries. For data engineers, that distinction matters most when the data represents a future local commitment rather than a past event that already happened.",
+    "sections": [
+      {
+        "id": "the-modeling-problem",
+        "heading": "The modeling problem: future local time is not just an offset",
+        "paragraphs": [
+          "Many pipelines normalize event timestamps to UTC, and that is usually the right canonical representation for ordering, joins, retention, and streaming windows. The mistake is assuming that the same representation is enough for every time-related fact. A past click, payment, scan, or sensor reading can be represented as an instant. A future store opening, appointment reminder, subscription renewal, or promotion launch is often a local civil-time commitment.",
+          "A fixed offset such as -05:00 is not a region. It is only the difference between local time and UTC for a specific interpretation. The same region can use different offsets at different times of year. Different regions can share an offset today and diverge later. Some local wall-clock times do not exist during a spring-forward transition. Some occur twice during a fall-back transition. A model that stores only local_time plus offset has thrown away the rule set needed to answer: what instant should this future local time become?",
+          "The practical rule is simple: if the business promise is phrased in local civil time, store the local fields and the time-zone identifier. Compute UTC instants from those fields only when you need an executable horizon, such as reminders for the next seven days. Keep the identifier so the schedule can be reinterpreted when rules are updated or when you extend the materialization horizon.",
+          "PostgreSQL’s date/time documentation is useful background here because it highlights a common trap: timestamp with time zone values are converted to UTC for storage and displayed using a time zone setting, but the originally supplied zone name is not retained as a separate semantic attribute. That is fine for an instant. It is not enough when the zone is part of the business rule."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      },
+      {
+        "id": "fixture-for-troublesome-boundaries",
+        "heading": "A self-contained fixture for troublesome boundaries",
+        "paragraphs": [
+          "The following fixture uses a hypothetical retail schedule and a hypothetical regional rule set named Hypothetical/East. It is not an IANA time-zone name. It is defined here only to make the arithmetic inspectable without relying on any external time-zone database version.",
+          "Assume these rules for Hypothetical/East. Before the spring transition, the offset is -05:00. On 2027-03-14, local clocks jump from 01:59:59 to 03:00:00, so local times from 02:00:00 through 02:59:59 do not exist. After the jump, the offset is -04:00. On 2027-11-07, local clocks repeat the hour from 01:00:00 through 01:59:59. The first occurrence uses -04:00; the second occurrence uses -05:00.",
+          "Now consider four hypothetical retail records. Each row is a future local commitment, not an already-observed event. The business expects the store’s regional civil-time rules to determine the eventual instant."
+        ],
+        "bullets": [
+          "Row A: store 101 wants a pickup reminder at 2027-07-01 09:00 in Hypothetical/East. If the system incorrectly reuses the winter offset -05:00, it computes 14:00 UTC. Under the fixture’s summer rule, 09:00 local uses -04:00, so the intended instant is 13:00 UTC. The fixed-offset model is one hour late.",
+          "Row B: store 101 wants a reminder at 2027-03-14 02:30 in Hypothetical/East. That local time falls in the spring gap. There is no valid instant unless the product defines a gap policy such as reject, shift forward to 03:00, or shift by the gap duration to 03:30.",
+          "Row C: store 101 wants a reminder at 2027-11-07 01:30 in Hypothetical/East. That local time is ambiguous. The first occurrence maps to 05:30 UTC using -04:00. The second occurrence maps to 06:30 UTC using -05:00. A zone identifier alone is not enough; the model also needs an overlap policy or an explicit occurrence choice.",
+          "Row D: store 202 wants a reminder at 2027-07-01 09:00 in a different region that happens to use -05:00 on the date the schedule is entered. If the region’s future rules differ, the shared offset at entry time tells you almost nothing about the intended future interpretation."
+        ],
+        "codeExamples": [
+          {
+            "language": "text",
+            "code": "Hypothetical fixture rules for Hypothetical/East\n\nNormal winter offset:       UTC-05:00\nSpring transition date:     2027-03-14\nSpring gap:                 02:00:00 through 02:59:59 local do not exist\nSummer offset after gap:    UTC-04:00\nFall transition date:       2027-11-07\nFall overlap:               01:00:00 through 01:59:59 local occur twice\nFirst fall occurrence:      UTC-04:00\nSecond fall occurrence:     UTC-05:00\n\nExpected interpretations\n\nA. 2027-07-01 09:00 Hypothetical/East -> 2027-07-01 13:00 UTC\n   Counterexample if stored as fixed -05:00 -> 2027-07-01 14:00 UTC\n\nB. 2027-03-14 02:30 Hypothetical/East -> invalid local time under these rules\n\nC. 2027-11-07 01:30 Hypothetical/East, first occurrence -> 2027-11-07 05:30 UTC\n   2027-11-07 01:30 Hypothetical/East, second occurrence -> 2027-11-07 06:30 UTC"
+          }
+        ]
+      },
+      {
+        "id": "model-pattern",
+        "heading": "A model pattern that preserves intent",
+        "paragraphs": [
+          "Use two related shapes, depending on whether the record describes an observed instant or a future local commitment.",
+          "For observed events, store the instant in UTC as the primary timestamp used for ordering and computation. If the originating region matters for reporting or reconstruction of the local business date, store the time-zone identifier as a separate attribute. Do not assume a database timestamp-with-time-zone column preserves the originally supplied zone name. In systems such as PostgreSQL, that column type is an instant-oriented type; the display zone can change by session setting.",
+          "For future local commitments, store the local date or recurrence expression, the local time, the time-zone identifier, and explicit policies for nonexistent and ambiguous wall-clock times. A resolved UTC instant can be stored too, but it should be treated as a materialized execution value, not as the only source of truth. If your organization needs repeatable audits of past computations, also record the time-zone database version or ruleset version used when a future occurrence was materialized.",
+          "This separation lets you answer two different questions. The instant answers, when did or will the system act? The local fields plus zone identifier answer, what did the business mean? Both can be needed, but they should not be collapsed into one offset string."
+        ],
+        "bullets": [
+          "For a past event: event_instant_utc is required; event_zone_id is optional but useful when local business date matters.",
+          "For a future appointment or schedule: local date or recurrence, local time, and zone_id are required; resolved UTC instants are derived for a bounded horizon.",
+          "For gap and overlap boundaries: store a policy, not an assumption hidden in application code.",
+          "For reproducibility: store the ruleset version used to materialize future instants when historical replay or audit matters."
+        ],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "-- Illustrative PostgreSQL 18-style DDL.\n-- This preserves the local civil-time commitment separately from any materialized UTC instant.\n-- It is illustrative only; adapt names, constraints, and zone validation to your platform.\n\ncreate table retail_local_schedule (\n    schedule_id              bigint primary key,\n    store_id                 bigint not null,\n    local_start_date         date not null,\n    local_start_time         time not null,\n    zone_id                  text not null,\n    recurrence_rule          text,\n    nonexistent_time_policy  text not null check (\n        nonexistent_time_policy in ('reject', 'shift_forward', 'shift_by_gap')\n    ),\n    ambiguous_time_policy    text not null check (\n        ambiguous_time_policy in ('first_occurrence', 'second_occurrence', 'reject')\n    ),\n    materialized_until_utc   timestamp with time zone,\n    tz_ruleset_version       text,\n    created_at_utc           timestamp with time zone not null default now()\n);\n\ncreate table retail_schedule_occurrence (\n    occurrence_id            bigint primary key,\n    schedule_id              bigint not null references retail_local_schedule(schedule_id),\n    intended_local_date      date not null,\n    intended_local_time      time not null,\n    zone_id                  text not null,\n    resolved_instant_utc     timestamp with time zone not null,\n    resolution_policy_used   text not null,\n    tz_ruleset_version       text,\n    unique (schedule_id, intended_local_date, intended_local_time, resolution_policy_used)\n);"
+          }
+        ]
+      },
+      {
+        "id": "counterexample-offset-only-schema",
+        "heading": "Counterexample: the offset-only schema looks safe until the season changes",
+        "paragraphs": [
+          "A common offset-only design stores a local timestamp and an offset captured when the schedule was created. It may even pass basic tests because local time plus offset can be converted to a UTC instant for many ordinary dates. The flaw appears when the target date’s regional rule differs from the captured offset, or when the local time is invalid or ambiguous.",
+          "In the fixture above, the offset-only table might store 2027-07-01 09:00 with -05:00 because the schedule was created during winter. The computed UTC instant is 14:00. But the region’s July rule is -04:00, so the intended UTC instant is 13:00. Nothing in the offset-only row tells the pipeline that a seasonal rule should be applied. The model has confused a past observation about an offset with the future rule that determines intent.",
+          "The offset-only design also cannot distinguish the two 01:30 occurrences during the fall overlap without adding more fields. Once you add occurrence policy, gap policy, and regional identity, the model has effectively admitted that offset alone was not the right abstraction.",
+          "A fixed offset is still useful as an audit attribute after resolution. For example, an occurrence table can store resolved_offset_minutes alongside resolved_instant_utc to explain how a particular materialization was computed. That is different from using the offset as the only representation of a future local promise."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "-- Counterexample schema: this loses the regional rule.\n-- It can represent one computed mapping but not the future civil-time intent.\n\ncreate table retail_schedule_offset_only (\n    schedule_id              bigint primary key,\n    store_id                 bigint not null,\n    intended_local_timestamp timestamp not null,\n    offset_minutes           integer not null\n);\n\n-- Hypothetical row entered in winter for a summer commitment:\n-- intended_local_timestamp = '2027-07-01 09:00:00'\n-- offset_minutes = -300\n-- offset-only result: 2027-07-01 14:00 UTC\n-- fixture rule result: 2027-07-01 13:00 UTC\n-- The missing field is the regional rule identifier."
+          }
+        ]
+      },
+      {
+        "id": "diagnostic-for-existing-pipelines",
+        "heading": "A diagnostic for existing pipelines",
+        "paragraphs": [
+          "You can find many time-zone modeling defects by asking what question each timestamp column is supposed to answer. If the column answers when something happened, it should behave like an instant. If it answers what local time the business promised, it needs civil-time fields and a zone identifier.",
+          "Review tables that contain appointments, store hours, marketing sends, cutoff times, subscription renewals, delivery windows, and customer reminders. These are often future local commitments disguised as ordinary timestamps. Then inspect whether the table can handle the three boundary cases from the fixture: a normal seasonal offset change, a nonexistent spring local time, and an ambiguous fall local time.",
+          "For streaming and event-time processing, keep the concern separate. Structured Streaming documentation describes event-time operations in terms of timestamps embedded in the data and watermarks for managing late data. That event-time column should represent the instant associated with the event. It should not be asked to recover the regional rules of a future local schedule after those rules were discarded upstream.",
+          "A useful migration path is not to rewrite everything at once. Add zone_id and policy fields to the source-of-truth schedule table first. Continue materializing UTC instants for operational systems that need them. Over time, rebuild downstream tables from the preserved local intent rather than from offset-only derived values."
+        ],
+        "bullets": [
+          "If a timestamp column represents a future appointment, ask where the zone identifier is stored.",
+          "If a schedule stores an offset, ask whether that offset is an audit result or the only rule available.",
+          "If local times can fall near daylight-saving boundaries, require an explicit gap and overlap policy.",
+          "If future occurrences are precomputed, ask what horizon is materialized and how it is refreshed when rules change.",
+          "If a database column is named something like starts_at_tz, verify whether it stores a true zone identifier or only an offset-formatted timestamp."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "implementation-tradeoffs",
+        "heading": "Implementation tradeoffs",
+        "paragraphs": [
+          "Preserving the zone identifier does not mean every query must do time-zone calculation on the fly. In most data platforms, a hybrid model is easier to operate. The source schedule keeps the local intent. A derived occurrence table stores resolved UTC instants for the next operational horizon. Analytical models can join to the occurrence table for ordering and windows while still retaining the fields needed to explain how each instant was produced.",
+          "The tradeoff is complexity at the boundary. You must choose policies for nonexistent and ambiguous local times, and those choices should be product decisions rather than accidental library defaults. Rejecting invalid local times is safest for manual scheduling flows because it forces the user or upstream system to choose a real time. Shifting forward may be appropriate for automated reminders, but it changes the promised wall-clock time. Choosing the first or second occurrence during an overlap should match the domain’s expectations and be visible in the data.",
+          "Do not overuse local derived columns. A stored local_date can be helpful for partitioning or reporting, but if it is derived from an instant, document the zone used to derive it. Otherwise two consumers can compute different local dates from the same instant and both believe they are correct.",
+          "The core design principle is to preserve the thing that changes interpretation. For future local times, that thing is the regional rule identifier, not the numeric offset captured at entry time."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      }
+    ],
+    "takeaways": [
+      "A fixed offset maps one local timestamp to UTC under one interpretation; it does not preserve the regional rules needed for future local times.",
+      "For future schedules, appointments, reminders, and business cutoffs, store local civil-time fields, a time-zone identifier, and explicit policies for gaps and overlaps.",
+      "Resolved UTC instants are useful operational artifacts, but they should be derived from preserved local intent rather than replacing it.",
+      "For observed events, UTC instants remain the canonical representation; store the originating zone separately only when local business context matters."
+    ],
+    "sources": [
+      {
+        "title": "PostgreSQL: Documentation: 18: 8.5. Date/Time Types",
+        "url": "https://www.postgresql.org/docs/current/datatype-datetime.html"
+      },
+      {
+        "title": "Structured Streaming Programming Guide - Spark 4.2.0 Documentation",
+        "url": "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html"
+      }
+    ],
+    "requiresVerification": false,
+    "verificationNotes": []
+  },
+  {
+    "slug": "elapsed-duration-versus-calendar-duration",
+    "title": "Elapsed duration versus calendar duration",
+    "description": "A practical guide for modeling the difference between hours elapsed and calendar days advanced, using a hypothetical timestamped event fixture that crosses awkward time boundaries.",
+    "primaryKeyword": "Elapsed duration versus calendar duration",
+    "relatedKeywords": [
+      "Elapsed duration versus calendar duration"
+    ],
+    "category": "Data Modeling",
+    "level": "Intermediate",
+    "readTime": "7 min",
+    "datePublished": "2026-12-01",
+    "dateModified": "2026-12-01",
+    "canonicalUrl": "https://jwatterson.com/writing/elapsed-duration-versus-calendar-duration",
+    "status": "published",
+    "sourceHash": "49595c0a4acf6773",
+    "lead": "Elapsed time and calendar advancement answer different questions. A pipeline that treats them as interchangeable will misstate ages, service levels, retention windows, and user behavior around midnight and daylight-saving boundaries.",
+    "sections": [
+      {
+        "id": "the-two-questions",
+        "heading": "The two questions are not equivalent",
+        "paragraphs": [
+          "Practitioners often ask a time question in one sentence and implement a different one in code. “How many hours passed?” is an elapsed-duration question. “Did this move into the next business day?” is a calendar-duration question. The difference is not cosmetic. It affects retention calculations, support response metrics, subscription entitlements, event-windowing, and any model that turns timestamps into business meaning.",
+          "Elapsed duration measures distance between two instants on a timeline. If a customer submitted a return request at one instant and the warehouse approved it at another, elapsed hours answers how much real time passed between those instants. The usual implementation is subtraction of timestamps and conversion to seconds, minutes, hours, or days-as-24-hours.",
+          "Calendar duration measures movement across calendar labels in a business calendar. If an order was placed on Monday and fulfilled on Tuesday, the calendar date advanced by one day even if only twenty minutes elapsed. Conversely, a full 24 hours can pass without the local calendar date changing if the interval starts and ends within a long local day. Calendar duration is about date boundaries and labels, not a stopwatch.",
+          "This article assumes you already distinguish event time from processing time. Use the timestamp of the business event, not the timestamp when a batch or stream happened to process it. Streaming systems such as Spark Structured Streaming document event-time concepts for windows and late data, while PostgreSQL documents date/time types and arithmetic used in relational examples. The modeling issue here is narrower: once you have the relevant event timestamps, decide whether the question needs elapsed hours or calendar days advanced."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      },
+      {
+        "id": "a-hypothetical-event-fixture",
+        "heading": "A hypothetical event fixture that exposes the difference",
+        "paragraphs": [
+          "Use a small fixture before writing production logic. The fixture below is hypothetical retail/customer data. It intentionally includes ordinary days, midnight crossings, and offset changes. The point is not to teach time-zone selection or scheduling. The point is to make the two metrics visibly disagree so the model cannot hide the ambiguity.",
+          "The fixture stores two kinds of information. First, it stores event instants as timestamps with explicit offsets. These are suitable for elapsed-time arithmetic because they identify points on the timeline. Second, it stores the business dates that the company would use for calendar reporting. In a real system those dates might be derived from a regional business calendar, stored by the source application, or materialized during ingestion. What matters is that calendar arithmetic uses dates, not a disguised 24-hour duration.",
+          "The examples are chosen so that the expected results can be checked by hand. A start of 2026-03-08 00:30:00-05 and an end of 2026-03-09 00:30:00-04 are one local calendar day apart, but the UTC instants are 2026-03-08 05:30 and 2026-03-09 04:30, which is 23 elapsed hours. A start of 2026-11-01 00:30:00-04 and an end of 2026-11-02 00:30:00-05 are also one local calendar day apart, but the UTC instants are 25 elapsed hours apart. A twenty-minute interval can cross midnight and advance the calendar date by one. A 24-hour interval can remain on the same local calendar date."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "WITH spans(case_id, scenario, start_at, end_at, start_business_date, end_business_date) AS (\n  VALUES\n    (\n      'ordinary_24h',\n      'Same clock time on adjacent ordinary dates',\n      TIMESTAMPTZ '2026-02-10 09:00:00-05',\n      TIMESTAMPTZ '2026-02-11 09:00:00-05',\n      DATE '2026-02-10',\n      DATE '2026-02-11'\n    ),\n    (\n      'spring_forward_midnight_to_midnight',\n      'Adjacent local dates across a short day',\n      TIMESTAMPTZ '2026-03-08 00:30:00-05',\n      TIMESTAMPTZ '2026-03-09 00:30:00-04',\n      DATE '2026-03-08',\n      DATE '2026-03-09'\n    ),\n    (\n      'fall_back_midnight_to_midnight',\n      'Adjacent local dates across a long day',\n      TIMESTAMPTZ '2026-11-01 00:30:00-04',\n      TIMESTAMPTZ '2026-11-02 00:30:00-05',\n      DATE '2026-11-01',\n      DATE '2026-11-02'\n    ),\n    (\n      'same_local_date_full_elapsed_day',\n      'Twenty-four elapsed hours without advancing the business date',\n      TIMESTAMPTZ '2026-11-01 00:30:00-04',\n      TIMESTAMPTZ '2026-11-01 23:30:00-05',\n      DATE '2026-11-01',\n      DATE '2026-11-01'\n    ),\n    (\n      'cross_midnight_twenty_minutes',\n      'A short interval that crosses a business-date boundary',\n      TIMESTAMPTZ '2026-05-01 23:50:00-04',\n      TIMESTAMPTZ '2026-05-02 00:10:00-04',\n      DATE '2026-05-01',\n      DATE '2026-05-02'\n    )\n)\nSELECT\n  case_id,\n  scenario,\n  ROUND((EXTRACT(EPOCH FROM (end_at - start_at)) / 3600)::numeric, 2) AS elapsed_hours,\n  end_business_date - start_business_date AS calendar_days_advanced\nFROM spans\nORDER BY case_id;"
+          }
+        ]
+      },
+      {
+        "id": "the-expected-results",
+        "heading": "The expected results show why one column cannot serve both meanings",
+        "paragraphs": [
+          "The query computes two separate outputs. elapsed_hours subtracts instants and converts seconds to hours. calendar_days_advanced subtracts business dates. These are both legitimate metrics, but they are not substitutes.",
+          "For the ordinary case, the answers line up: 24.00 elapsed hours and 1 calendar day advanced. That agreement is the trap. Most tests use ordinary days, so code that divides hours by 24 appears to work. The fixture becomes useful when the agreement breaks.",
+          "For spring_forward_midnight_to_midnight, the elapsed answer is 23.00 hours while the calendar answer is 1 day. For fall_back_midnight_to_midnight, the elapsed answer is 25.00 hours while the calendar answer is also 1 day. For cross_midnight_twenty_minutes, the elapsed answer is 0.33 hours, rounded to two decimals, while the calendar answer is 1 day. For same_local_date_full_elapsed_day, the elapsed answer is 24.00 hours while the calendar answer is 0 days.",
+          "There is no safe rounding rule that converts elapsed hours into calendar days advanced. floor(23 / 24) would say zero for a next-day spring-forward case. round(25 / 24) might say one in the fall-back case, but it would also hide the fact that 25 hours elapsed. ceil(0.33 / 24) would make the twenty-minute midnight case look like a full elapsed day. floor(24 / 24) would say one day for the same-local-date case even though the calendar date did not advance. The metrics answer different questions and need different columns or expressions."
+        ],
+        "bullets": [
+          "ordinary_24h produces 24.00 elapsed hours and 1 calendar day advanced.",
+          "spring_forward_midnight_to_midnight produces 23.00 elapsed hours and 1 calendar day advanced.",
+          "fall_back_midnight_to_midnight produces 25.00 elapsed hours and 1 calendar day advanced.",
+          "cross_midnight_twenty_minutes produces 0.33 elapsed hours and 1 calendar day advanced.",
+          "same_local_date_full_elapsed_day produces 24.00 elapsed hours and 0 calendar days advanced."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "how-to-model-the-choice",
+        "heading": "How to model the choice in tables and transformations",
+        "paragraphs": [
+          "A practical model should name the semantic choice instead of burying it in an expression. If the business question is about service latency, model elapsed time: response_elapsed_seconds, approval_elapsed_hours, or time_to_first_scan_minutes. If the business question is about reporting dates, model calendar movement: business_days_advanced, order_date_to_ship_date_days, or local_calendar_dates_crossed.",
+          "Avoid names such as age, duration, days_old, or time_to_complete when they do not specify the unit and semantics. days_old is especially risky because it might mean 24-hour periods elapsed, difference between dates, count of midnights crossed, or business days excluding weekends and holidays. Each of those can be valid, but they should not share one ambiguous field name.",
+          "A useful pattern is to carry both the instant and the business date at important grain boundaries. For example, a hypothetical order fact might store order_submitted_at, order_submitted_business_date, fulfilled_at, and fulfilled_business_date. The timestamp columns support elapsed latency. The date columns support calendar reporting. The table then exposes two intentionally different derived metrics rather than one overloaded duration.",
+          "When events are stored as rows rather than wide facts, window functions can help pair each event with the next event for elapsed calculations. PostgreSQL documents window functions such as lead over an ordered partition. The important modeling step is still semantic: lead(event_at) gives the next event instant; it does not by itself answer which business date labels were crossed unless the model also defines the relevant business calendar date for each event."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "WITH order_events(order_id, event_name, event_at, business_date) AS (\n  VALUES\n    ('A100', 'submitted', TIMESTAMPTZ '2026-05-01 23:50:00-04', DATE '2026-05-01'),\n    ('A100', 'authorized', TIMESTAMPTZ '2026-05-02 00:10:00-04', DATE '2026-05-02'),\n    ('B200', 'submitted', TIMESTAMPTZ '2026-11-01 00:30:00-04', DATE '2026-11-01'),\n    ('B200', 'authorized', TIMESTAMPTZ '2026-11-01 23:30:00-05', DATE '2026-11-01')\n), paired AS (\n  SELECT\n    order_id,\n    event_name AS start_event_name,\n    event_at AS start_at,\n    business_date AS start_business_date,\n    LEAD(event_name) OVER (PARTITION BY order_id ORDER BY event_at) AS end_event_name,\n    LEAD(event_at) OVER (PARTITION BY order_id ORDER BY event_at) AS end_at,\n    LEAD(business_date) OVER (PARTITION BY order_id ORDER BY event_at) AS end_business_date\n  FROM order_events\n)\nSELECT\n  order_id,\n  start_event_name,\n  end_event_name,\n  ROUND((EXTRACT(EPOCH FROM (end_at - start_at)) / 3600)::numeric, 2) AS elapsed_hours,\n  end_business_date - start_business_date AS calendar_days_advanced\nFROM paired\nWHERE end_at IS NOT NULL\nORDER BY order_id;"
+          }
+        ]
+      },
+      {
+        "id": "diagnostic-questions",
+        "heading": "Diagnostic questions before shipping a duration metric",
+        "paragraphs": [
+          "Before adding a duration metric to a model, ask which failure would be more embarrassing. Would the business object if a next-day event with only twenty minutes elapsed was counted as zero days? That points toward calendar advancement. Would the business object if a 25-hour response was reported as one day and no more? That points toward elapsed duration. If both objections are valid, publish both metrics with names that preserve the distinction.",
+          "Also inspect where the metric will be grouped. Dashboards often group by local business date while service-level agreements often compare elapsed minutes or hours. A transformation can legitimately use a business date for grouping and an elapsed duration for latency in the same output. Problems start when the grouping date is mistaken for a duration or when a latency threshold is implemented by comparing date labels.",
+          "For review, add fixture rows like the ones above to transformation tests or model documentation. Include one ordinary case so readers can see the familiar answer, one short interval crossing midnight, one full elapsed day on the same business date, and one or more offset-change cases if the business calendar can encounter them. The objective is not exhaustive time testing. The objective is to force the semantic choice to be visible during code review."
+        ],
+        "bullets": [
+          "If the requirement says “within 24 hours,” compute elapsed time between instants.",
+          "If the requirement says “by the next business day,” compute against business dates or a business calendar.",
+          "If a field name contains “days,” specify whether it means 24-hour periods, date difference, business days, or calendar boundaries crossed.",
+          "Do not derive calendar advancement by dividing elapsed hours by 24.",
+          "Do not derive elapsed service time by subtracting only dates."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "tradeoffs-and-boundaries",
+        "heading": "Tradeoffs and boundaries",
+        "paragraphs": [
+          "Keeping both timestamps and business dates can feel redundant, but it makes the model auditable. The timestamp preserves the event instant. The business date preserves the reporting interpretation. If storage or model width is a concern, the business date can be derived in a curated layer instead of stored everywhere, but the derivation should be centralized and named.",
+          "There is also a governance tradeoff. Once a metric is published, changing it from elapsed semantics to calendar semantics can break downstream reports even if the new logic is more correct for one team. Prefer adding a clearly named metric and deprecating the ambiguous one over silently changing the meaning of an existing column.",
+          "This guide intentionally stops short of two adjacent topics. It does not decide whether a system should store regional time-zone identifiers or fixed offsets for future local-time interpretation. It also does not argue that date-only business fields should be represented as midnight timestamps. Those are separate modeling decisions. The limited lesson here is simpler: hours elapsed and calendar days advanced are different answers, and your data model should make that difference explicit."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      }
+    ],
+    "takeaways": [
+      "Elapsed duration measures distance between instants; calendar duration measures movement across date labels in a business calendar.",
+      "A small fixture with midnight crossings and offset changes can reveal bugs that ordinary 24-hour test cases hide.",
+      "Do not convert elapsed hours into calendar days by dividing by 24; model and name the two metrics separately."
+    ],
+    "sources": [
+      {
+        "title": "PostgreSQL: Documentation: 18: 8.5. Date/Time Types",
+        "url": "https://www.postgresql.org/docs/current/datatype-datetime.html"
+      },
+      {
+        "title": "PostgreSQL: Documentation: 18: 3.5. Window Functions",
+        "url": "https://www.postgresql.org/docs/current/tutorial-window.html"
+      },
+      {
+        "title": "Structured Streaming Programming Guide - Spark 4.2.0 Documentation",
+        "url": "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html"
+      }
+    ],
+    "requiresVerification": false,
+    "verificationNotes": []
+  },
+  {
+    "slug": "date-only-fields-versus-midnight-timestamps",
+    "title": "Date-only fields versus midnight timestamps",
+    "description": "A practical guide for modeling business dates as dates, deriving them from event timestamps safely, and catching false time-zone conversions before they reach reports.",
+    "primaryKeyword": "Date-only fields versus midnight timestamps",
+    "relatedKeywords": [
+      "Date-only fields versus midnight timestamps"
+    ],
+    "category": "Data Modeling",
+    "level": "Intermediate",
+    "readTime": "7 min",
+    "datePublished": "2026-12-01",
+    "dateModified": "2026-12-01",
+    "canonicalUrl": "https://jwatterson.com/writing/date-only-fields-versus-midnight-timestamps",
+    "status": "published",
+    "sourceHash": "74c0ef36cc414d5c",
+    "lead": "A business date is often a calendar label, not a moment in time. Treating that label as a midnight timestamp can move orders, renewals, promotions, or compliance records into the wrong day when a warehouse, BI tool, API, or user session applies a time-zone conversion. The fix is not to avoid timestamps. It is to model dates and instants as different kinds of facts, and to test the boundary cases where the mistake becomes visible.",
+    "sections": [
+      {
+        "id": "the-problem-with-midnight",
+        "heading": "Midnight is not a neutral timestamp",
+        "paragraphs": [
+          "A date-only value such as 2026-03-08 says nothing about hour, minute, offset, or time zone. It is a calendar value. A timestamp such as 2026-03-08 00:00:00+00 says something very different: it identifies an instant at midnight UTC. When that instant is rendered for a user in America/Los_Angeles, the local date is 2026-03-07. The business date has moved backward even though the original value looked harmless.",
+          "This is the core trap in date-only fields versus midnight timestamps. Engineers often use midnight because a storage system, API schema, CSV convention, or BI tool wants a timestamp. Midnight feels like a placeholder for 'no time supplied.' But downstream systems cannot tell that midnight was meant as a placeholder. They treat it as a real instant and apply normal timestamp rules.",
+          "The distinction matters most when a field answers a business-calendar question: What service date was selected? What accounting date should this order count toward? What day does a promotion start? What is the customer’s date of birth? These are not event instants. They should not change when a user changes reporting time zone.",
+          "By contrast, event timestamps are instants: an order was submitted, a payment was authorized, a shipment scan arrived, a page view occurred. Those should be stored as timestamps with an unambiguous time basis, commonly UTC plus any source offset or zone metadata needed for interpretation. A business date may be derived from an event timestamp, but once derived it should be stored and handled as a date value, not as a timestamp pretending to be a date."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      },
+      {
+        "id": "classification-rule",
+        "heading": "Classify each field before choosing the type",
+        "paragraphs": [
+          "A practical modeling rule is to ask what would make two values different. If changing only the time zone changes the answer, you are probably working with an instant or a zone-relative derivation. If the value should remain the same regardless of viewer location, it is probably a date-only business attribute.",
+          "Use DATE for values whose whole meaning is the calendar day. Use a timestamp type for values that record when something happened. If a date is derived from a timestamp, make the derivation explicit: choose the business time zone, convert the timestamp into local civil time for that zone, then take the date. Do not let each consumer rediscover that rule independently.",
+          "PostgreSQL documents date/time types separately, including date, timestamp without time zone, and timestamp with time zone. That separation is useful as a modeling signal: date is not a less precise timestamp; it is a different semantic type. Streaming systems also reinforce this distinction indirectly: event-time processing is about ordering and windowing events by timestamps, not about replacing durable business-date keys with converted midnights."
+        ],
+        "bullets": [
+          "Use DATE for a selected calendar date, posting date, statement date, service date, birth date, or business-defined local day.",
+          "Use TIMESTAMP or TIMESTAMPTZ for an event instant such as submitted_at, captured_at, received_at, scanned_at, or processed_at.",
+          "Store the business time zone or business calendar rule when deriving dates from instants, especially for multi-region data.",
+          "Name fields to expose intent: order_submitted_at_utc and order_business_date are clearer than order_date and order_date_ts.",
+          "Avoid using 00:00:00 as a sentinel for 'time unknown' unless the column is explicitly documented as a local timestamp without instant semantics."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "boundary-fixture",
+        "heading": "A boundary fixture for deriving business dates from event timestamps",
+        "paragraphs": [
+          "The following hypothetical retail-order fixture is designed to catch false assumptions. It includes a spring daylight-saving transition, a fall repeated hour, a year boundary in Tokyo, and a leap day. The expected result is the local business date for the store or channel that owns the event. The example is illustrative PostgreSQL SQL using timestamptz values and IANA time-zone names.",
+          "The key expression is to convert the event instant into the business time zone first, then cast to date. In PostgreSQL terms, event_ts_utc AT TIME ZONE business_tz produces local wall-clock time for that zone, and the date cast keeps only the calendar date. The expected_business_date column is included so the fixture can be used as a regression check in a dbt test, warehouse unit test, or ad hoc review query.",
+          "The expected results are intentionally easy to inspect. The Los Angeles event at 2026-03-08 07:30 UTC is still 2026-03-07 locally, just before the spring-forward day begins there. The Los Angeles event at 2026-03-08 10:30 UTC is 2026-03-08 locally, after the jump. The two New York events during the fall transition both map to 2026-11-01 even though the local 1 a.m. hour occurs twice. The Tokyo event occurs on 2026-01-01 locally even though its UTC date is 2025-12-31."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "WITH events(order_id, event_ts_utc, business_tz, expected_business_date) AS (\n  VALUES\n    ('la-before-spring', '2026-03-08 07:30:00+00'::timestamptz, 'America/Los_Angeles', '2026-03-07'::date),\n    ('la-after-spring',  '2026-03-08 10:30:00+00'::timestamptz, 'America/Los_Angeles', '2026-03-08'::date),\n    ('ny-fall-early',    '2026-11-01 05:30:00+00'::timestamptz, 'America/New_York',    '2026-11-01'::date),\n    ('ny-fall-late',     '2026-11-01 06:30:00+00'::timestamptz, 'America/New_York',    '2026-11-01'::date),\n    ('tokyo-new-year',   '2025-12-31 15:10:00+00'::timestamptz, 'Asia/Tokyo',          '2026-01-01'::date),\n    ('utc-leap-day',     '2024-02-29 12:00:00+00'::timestamptz, 'UTC',                 '2024-02-29'::date)\n)\nSELECT\n  order_id,\n  event_ts_utc,\n  business_tz,\n  (event_ts_utc AT TIME ZONE business_tz)::date AS derived_business_date,\n  expected_business_date,\n  (event_ts_utc AT TIME ZONE business_tz)::date = expected_business_date AS matches_expected\nFROM events\nORDER BY order_id;"
+          }
+        ]
+      },
+      {
+        "id": "counterexample-midnight-cast",
+        "heading": "Counterexample: casting a date to UTC midnight changes the business answer",
+        "paragraphs": [
+          "Now compare the safe derivation above with the common mistake: a date-only field is cast to a timestamp at midnight UTC and later rendered in a local reporting time zone. This is not a harmless formatting step. It manufactures an instant that never existed in the source business fact.",
+          "The following hypothetical example represents promotion dates selected by business users. The intended value is the date itself. The false_local_date column shows what happens if the system interprets the date as midnight UTC and then asks for the local date in the business time zone. For time zones west of UTC, the displayed date can become the prior calendar day.",
+          "This counterexample is useful because it fails loudly. If an organization stores 2026-03-08 as 2026-03-08 00:00:00+00 and a Los Angeles report displays 2026-03-07, the report is not discovering a subtle truth about the promotion. It is exposing a modeling error. The correct fix is to keep the field as DATE, or to carry a separate local-date representation if a downstream interface cannot accept a true date type."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "WITH promo_dates(promo_id, business_date, display_tz) AS (\n  VALUES\n    ('la-spring-promo', '2026-03-08'::date, 'America/Los_Angeles'),\n    ('ny-fall-promo',   '2026-11-01'::date, 'America/New_York'),\n    ('tokyo-new-year',  '2026-01-01'::date, 'Asia/Tokyo')\n)\nSELECT\n  promo_id,\n  business_date AS intended_date,\n  display_tz,\n  ((business_date::timestamp AT TIME ZONE 'UTC') AT TIME ZONE display_tz)::date AS false_local_date,\n  ((business_date::timestamp AT TIME ZONE 'UTC') AT TIME ZONE display_tz)::date = business_date AS still_matches\nFROM promo_dates\nORDER BY promo_id;"
+          }
+        ]
+      },
+      {
+        "id": "diagnostic-for-existing-pipelines",
+        "heading": "Diagnostic for existing pipelines",
+        "paragraphs": [
+          "To find this class of bug in an existing model, look for columns with date names and timestamp behavior. Names such as service_date_ts, accounting_date_time, birthdate_timestamp, or effective_date_utc deserve review. The smell is strongest when a column has no meaningful hour in source data and most rows are exactly midnight.",
+          "A second diagnostic is to render suspected midnight timestamps in the relevant business time zones and compare the resulting date with the intended business date. If the value changes, the timestamp is not a safe representation of the date-only field. The following illustrative query assumes a table with a date column, a suspicious timestamp column, and the business time zone that should own the date.",
+          "This diagnostic should not be used to convert everything back blindly. Some midnight timestamps are real event instants, such as a scheduled job firing at midnight UTC. Some local-midnight timestamps represent a valid local boundary, such as a store day starting at 00:00 in the store’s time zone. The goal is to separate true instants from date-only business labels that were forced into timestamp columns."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "SELECT\n  record_id,\n  business_date,\n  suspicious_midnight_ts,\n  business_tz,\n  (suspicious_midnight_ts AT TIME ZONE business_tz)::date AS rendered_date_in_business_tz\nFROM modeled_records\nWHERE suspicious_midnight_ts::time = time '00:00:00'\n  AND (suspicious_midnight_ts AT TIME ZONE business_tz)::date <> business_date;"
+          }
+        ]
+      },
+      {
+        "id": "modeling-pattern",
+        "heading": "Recommended modeling pattern",
+        "paragraphs": [
+          "A durable pattern is to store both facts when both are needed: the event instant and the business date. For example, a hypothetical order fact might contain order_submitted_at_utc as a timestamp, store_time_zone as text or a governed time-zone key, and order_business_date as a DATE. The timestamp supports event-time ordering, latency measurement, and operational debugging. The date supports reporting by store day, accounting day, and business calendar joins.",
+          "The tradeoff is that derived dates must be maintained consistently. If the business time-zone rule changes, historical handling must be defined: do old rows keep the rule that applied when the event occurred, or are they restated under the new rule? That is a business-data contract question, not a timestamp-formatting question. Make it explicit in the model documentation.",
+          "For ingestion, preserve the most precise source value available. If the source sends an ISO timestamp with offset, parse it as an instant and keep the offset or source zone if it matters. If the source sends only a date, do not invent UTC midnight. Store a date. If an external API requires a timestamp even though the source concept is date-only, isolate that compromise at the boundary and document the assumed placeholder so it does not become the canonical warehouse representation.",
+          "For analytics, join facts to calendar dimensions using DATE keys, not rendered timestamp strings. When reports need user-local event dates, derive them from event timestamps with an explicit reporting zone. When reports need business dates, use the stored business date and prevent BI tools from auto-converting it as if it were an instant."
+        ],
+        "bullets": [
+          "Canonical event instant: order_submitted_at_utc as a timestamp with unambiguous instant semantics.",
+          "Business rule context: store_time_zone or another governed calendar key.",
+          "Derived calendar label: order_business_date as DATE.",
+          "Regression fixture: boundary cases for DST start, DST end, UTC date crossover, leap day, and year end.",
+          "Documentation: a short contract explaining whether the date is selected, source-provided, or derived from an event timestamp."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "operational-checklist",
+        "heading": "Checklist before publishing a date field",
+        "paragraphs": [
+          "Before a date field becomes part of a warehouse contract, walk through a few direct questions. Can this field be displayed to users in different time zones without changing? If yes, it should usually be DATE. Is there a meaningful hour, minute, or offset in the source event? If yes, it is an instant and should be modeled as a timestamp. Is the date used for accounting, fulfillment, or reporting cutoffs? If yes, name the owning business calendar and time zone.",
+          "The most important habit is to test dates that are inconvenient. A fixture containing only ordinary noon events in UTC will not reveal this bug. Include cases around daylight-saving transitions, year boundaries, leap days, and regions on both sides of UTC. The purpose is not to test the world’s time-zone database. The purpose is to prove that your model does not turn a calendar label into a movable instant.",
+          "When reviewing a pull request, reject transformations that cast DATE to TIMESTAMP just to make joins, partitions, or BI formatting easier. If a partition key requires a timestamp, add a technical partition column with a technical name. Do not overload the business date. The model should make the correct use easy and the incorrect use obvious."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      }
+    ],
+    "takeaways": [
+      "A date-only business field is a calendar label, not a timestamp with missing precision. Store it as DATE when the business meaning should not move across time zones.",
+      "Midnight timestamps are not neutral placeholders. Midnight UTC rendered in another time zone can become the previous local date, creating false reporting shifts.",
+      "For event data, store the event instant separately from the derived business date. Derive the date by applying the explicit business time zone first, then casting to DATE.",
+      "Use boundary fixtures around daylight-saving transitions, year boundaries, UTC crossovers, and leap days to catch accidental conversions before they reach dashboards."
+    ],
+    "sources": [
+      {
+        "title": "PostgreSQL: Documentation: 18: 8.5. Date/Time Types",
+        "url": "https://www.postgresql.org/docs/current/datatype-datetime.html"
+      },
+      {
+        "title": "Structured Streaming Programming Guide - Spark 4.2.0 Documentation",
+        "url": "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html"
+      },
+      {
+        "title": "PostgreSQL: Documentation: 18: 3.5. Window Functions",
+        "url": "https://www.postgresql.org/docs/current/tutorial-window.html"
+      }
+    ],
+    "requiresVerification": false,
+    "verificationNotes": []
+  }
+]

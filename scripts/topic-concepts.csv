@@ -33,7 +33,7 @@ Percentage points versus percentage changes,https://jwatterson.com/writing/perce
 Approximate distinct counts and error bounds,https://jwatterson.com/writing/approximate-distinct-counts-and-error-bounds,published,practitioners,never
 Variance aggregation across partitions,https://jwatterson.com/writing/variance-aggregation-across-partitions,published,practitioners,never
 Numerical stability in variance calculations,https://jwatterson.com/writing/numerical-stability-in-variance-calculations,published,practitioners,never
-Geometric means for compounded growth,,ready,practitioners,never
+Geometric means for compounded growth,https://jwatterson.com/writing/geometric-means-for-compounded-growth,published,practitioners,never
 Logarithmic scales in operational metrics,https://jwatterson.com/writing/logarithmic-scales-in-operational-metrics,published,practitioners,never
 Sign conventions for debits and credits in data,https://jwatterson.com/writing/sign-conventions-for-debits-and-credits-in-data,published,practitioners,never
 Precision loss in identifier conversions,https://jwatterson.com/writing/precision-loss-in-identifier-conversions,published,practitioners,never
@@ -45,14 +45,14 @@ Half-open time intervals,https://jwatterson.com/writing/half-open-time-intervals
 Business calendars in analytical models,https://jwatterson.com/writing/business-calendars-in-analytical-models,published,practitioners,never
 Fiscal calendars and reporting periods,https://jwatterson.com/writing/fiscal-calendars-and-reporting-periods,published,practitioners,never
 ISO week years versus calendar years,https://jwatterson.com/writing/iso-week-years-versus-calendar-years,published,practitioners,never
-Timestamp precision across system boundaries,,ready,practitioners,never
-Clock skew in distributed event logs,,ready,practitioners,never
-Late-arriving data in closed reporting periods,,not written,practitioners,never
-Effective time versus recorded time,,not written,practitioners,never
-Bitemporal data modeling,,not written,practitioners,never
-Time-zone identifiers versus fixed offsets,,not written,practitioners,never
-Elapsed duration versus calendar duration,,not written,practitioners,never
-Date-only fields versus midnight timestamps,,not written,practitioners,never
+Timestamp precision across system boundaries,https://jwatterson.com/writing/timestamp-precision-across-system-boundaries,published,practitioners,never
+Clock skew in distributed event logs,https://jwatterson.com/writing/clock-skew-in-distributed-event-logs,published,practitioners,never
+Late-arriving data in closed reporting periods,https://jwatterson.com/writing/late-arriving-data-in-closed-reporting-periods,published,practitioners,never
+Effective time versus recorded time,,ready,practitioners,never
+Bitemporal data modeling,https://jwatterson.com/writing/bitemporal-data-modeling,published,practitioners,never
+Time-zone identifiers versus fixed offsets,,ready,practitioners,never
+Elapsed duration versus calendar duration,https://jwatterson.com/writing/elapsed-duration-versus-calendar-duration,published,practitioners,never
+Date-only fields versus midnight timestamps,,ready,practitioners,never
 Epoch units and timestamp conversion,,not written,practitioners,never
 Ordering events with identical timestamps,,not written,practitioners,never
 Temporal gap detection in status histories,,not written,practitioners,never
