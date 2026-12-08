@@ -50,15 +50,15 @@ Clock skew in distributed event logs,https://jwatterson.com/writing/clock-skew-i
 Late-arriving data in closed reporting periods,https://jwatterson.com/writing/late-arriving-data-in-closed-reporting-periods,published,practitioners,never
 Effective time versus recorded time,,ready,practitioners,never
 Bitemporal data modeling,https://jwatterson.com/writing/bitemporal-data-modeling,published,practitioners,never
-Time-zone identifiers versus fixed offsets,,ready,practitioners,never
+Time-zone identifiers versus fixed offsets,https://jwatterson.com/writing/time-zone-identifiers-versus-fixed-offsets,published,practitioners,never
 Elapsed duration versus calendar duration,https://jwatterson.com/writing/elapsed-duration-versus-calendar-duration,published,practitioners,never
 Date-only fields versus midnight timestamps,,ready,practitioners,never
-Epoch units and timestamp conversion,,not written,practitioners,never
-Ordering events with identical timestamps,,not written,practitioners,never
-Temporal gap detection in status histories,,not written,practitioners,never
-Overlapping validity intervals,,not written,practitioners,never
-Unicode normalization in matching keys,,not written,practitioners,annual
-Case folding versus lowercasing identifiers,,not written,practitioners,annual
+Epoch units and timestamp conversion,https://jwatterson.com/writing/epoch-units-and-timestamp-conversion,published,practitioners,never
+Ordering events with identical timestamps,,ready,practitioners,never
+Temporal gap detection in status histories,,ready,practitioners,never
+Overlapping validity intervals,https://jwatterson.com/writing/overlapping-validity-intervals,published,practitioners,never
+Unicode normalization in matching keys,https://jwatterson.com/writing/unicode-normalization-in-matching-keys,published,practitioners,annual
+Case folding versus lowercasing identifiers,https://jwatterson.com/writing/case-folding-versus-lowercasing-identifiers,published,practitioners,annual
 Collation effects on sorting and equality,,not written,practitioners,annual
 Character encoding detection in source files,,not written,practitioners,annual
 Escaped delimiters in CSV ingestion,,not written,practitioners,annual

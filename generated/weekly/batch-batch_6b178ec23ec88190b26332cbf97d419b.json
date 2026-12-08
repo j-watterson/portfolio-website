@@ -1,0 +1,775 @@
+[
+  {
+    "slug": "time-zone-identifiers-versus-fixed-offsets",
+    "title": "Time-zone identifiers versus fixed offsets",
+    "description": "A practical guide to modeling event instants and future local-time commitments without losing the regional rules that make those commitments interpretable.",
+    "primaryKeyword": "Time-zone identifiers versus fixed offsets",
+    "relatedKeywords": [
+      "Time-zone identifiers versus fixed offsets"
+    ],
+    "category": "Data Modeling",
+    "level": "Intermediate",
+    "readTime": "7 min",
+    "datePublished": "2026-12-08",
+    "dateModified": "2026-12-08",
+    "canonicalUrl": "https://jwatterson.com/writing/time-zone-identifiers-versus-fixed-offsets",
+    "status": "published",
+    "sourceHash": "ceb1cd0d61b257fd",
+    "lead": "A fixed offset such as -05:00 can translate one local timestamp if the offset is correct for that moment. It cannot preserve a region’s future clock rules. For data engineers, the durable pattern is to store observed events as instants, and store future local-time commitments with a regional time-zone identifier plus an explicit boundary-resolution policy.",
+    "sections": [
+      {
+        "id": "the-modeling-mistake",
+        "heading": "The modeling mistake: treating an offset as a zone",
+        "paragraphs": [
+          "A time-zone offset answers a narrow question: how far was this local clock from UTC at a particular moment? A regional time-zone identifier answers a different question: which rule set should be used to interpret local clock readings for a place over time? Those are not interchangeable facts.",
+          "This matters most when data represents future local times: delivery windows, store opening times, subscription renewal dates, appointment slots, promotion launches, and contractual cutoff times. If a record says 2026-07-01 at 09:00 with offset -05:00, it does not say whether the intended region observes daylight saving time, changed its rules, or never changes clocks. It only says how to translate that one local timestamp if the offset is accepted as final.",
+          "For past events, the primary fact is usually the instant when the event happened. A purchase completed at an instant; a page view occurred at an instant; a warehouse scan happened at an instant. Local rendering is useful for reporting, audit, and human interpretation, but the instant is the stable ordering and comparison value. For future commitments, the primary fact is often the local intention: open the store at 09:00 in the store’s region. The UTC instant is derived from that intention and the applicable regional rules.",
+          "The common failure mode is to store one column named something like scheduled_at_utc, scheduled_offset, or scheduled_at_local_with_offset, then expect it to preserve the business promise. That model may look precise, but it has thrown away the rule set needed to re-interpret the local time if rules change or if the date falls on a clock transition."
+        ],
+        "bullets": [
+          "Use an offset to record how a known local timestamp related to UTC at capture or derivation time.",
+          "Use a regional time-zone identifier to preserve which rules should interpret a local clock time.",
+          "Do not rely on timestamp-with-time-zone types alone to remember the original region; in PostgreSQL 18, timestamp with time zone values are stored internally as UTC and the originally stated or assumed time zone is not retained."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "a-boundary-fixture",
+        "heading": "A hypothetical boundary fixture that exposes the problem",
+        "paragraphs": [
+          "The following fixture is hypothetical. It is deliberately small and self-contained; it is not a claim about legal time in any real jurisdiction. In production, the regional identifier would normally be an IANA time-zone name such as America/New_York, Europe/London, or Asia/Tokyo, resolved by the time-zone database available to the runtime, database engine, or application library.",
+          "Assume a hypothetical retail region named Retail/East with these rules. Before the spring boundary, its offset is -05:00. At the spring boundary, local time jumps from 01:59:59 to 03:00:00, so local times from 02:00 through 02:59 do not exist. During summer, its offset is -04:00. At the autumn boundary, local time repeats the hour from 01:00 through 01:59, first at -04:00 and then at -05:00.",
+          "Now consider five records. Four are already-observed events, and one is a future store-opening commitment. The observed events show why local timestamps alone are not unique or continuous around boundaries. The future commitment shows why a fixed offset cannot preserve regional intent.",
+          "For the spring boundary, 2026-03-08 06:55:00Z maps to 2026-03-08 01:55:00 at offset -05:00. Ten minutes later, 2026-03-08 07:05:00Z maps to 2026-03-08 03:05:00 at offset -04:00. No event should be assigned 02:05 local under these fixture rules, because that local clock reading was skipped. For the autumn boundary, 2026-11-01 05:30:00Z maps to local 01:30 at -04:00, and 2026-11-01 06:30:00Z maps to local 01:30 at -05:00. The same local timestamp occurs twice.",
+          "The future commitment is: open the store on 2026-07-01 at 09:00 in Retail/East. Under the fixture’s summer rule, the intended instant is 2026-07-01 13:00:00Z because local 09:00 at -04:00 equals UTC 13:00. If a model stored only local 09:00 with a stale fixed offset of -05:00, it would derive 2026-07-01 14:00:00Z, one hour late. The arithmetic is simple; the modeling consequence is large."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "-- Illustrative PostgreSQL-style fixture. Not executed here.\n-- UTC instant = local timestamp - offset interval.\n\nWITH planned_openings AS (\n  SELECT *\n  FROM (VALUES\n    ('summer_open_with_stale_winter_offset', timestamp '2026-07-01 09:00:00', -300, -240),\n    ('winter_open_with_stale_summer_offset', timestamp '2026-12-01 09:00:00', -240, -300)\n  ) AS v(case_name, intended_local_time, stored_fixed_offset_minutes, regional_offset_minutes)\n)\nSELECT\n  case_name,\n  intended_local_time,\n  stored_fixed_offset_minutes,\n  regional_offset_minutes,\n  intended_local_time - (stored_fixed_offset_minutes * interval '1 minute') AS utc_from_fixed_offset,\n  intended_local_time - (regional_offset_minutes * interval '1 minute') AS utc_from_regional_rule,\n  EXTRACT(EPOCH FROM (\n    (intended_local_time - (stored_fixed_offset_minutes * interval '1 minute'))\n    -\n    (intended_local_time - (regional_offset_minutes * interval '1 minute'))\n  )) / 60 AS error_minutes\nFROM planned_openings;\n\n-- Expected arithmetic from the fixture:\n-- summer_open_with_stale_winter_offset: fixed offset gives 14:00Z, regional rule gives 13:00Z, error +60 minutes.\n-- winter_open_with_stale_summer_offset: fixed offset gives 13:00Z, regional rule gives 14:00Z, error -60 minutes."
+          }
+        ]
+      },
+      {
+        "id": "separate-instants-from-local-intentions",
+        "heading": "Model observed instants and future local intentions separately",
+        "paragraphs": [
+          "A robust model starts by asking whether the record represents an observed instant or a local-time intention. This is related to the broader event-time distinction: the time an event happened is not the same as the time a pipeline processed it. Here, the additional distinction is whether the data already has a real instant or still needs regional rules to become one.",
+          "For observed events, keep an instant column suitable for ordering, joining, watermarking, and interval calculations. Also keep the regional identifier and observed offset if they are part of the business context or audit trail. The offset is useful evidence of what was used at capture time, but it should not be the only representation of location-specific clock rules.",
+          "For future local intentions, store the intended local date and time, the regional time-zone identifier, and the policy for resolving troublesome local times. A nonexistent local time policy says what to do when the clock skips over the requested time. An ambiguous local time policy says what to do when the same local clock reading occurs twice. Without those policies, two systems can both use the same regional identifier and still choose different instants at a boundary.",
+          "A derived UTC instant can be stored for query convenience, but it should be treated as derived from the local intention, the region identifier, the resolver policy, and the rule set used when the derivation was made. That rule set might be represented by a tzdb release, a deployed application version, or another application-controlled derivation label. If the business promise is local, the local promise must remain recoverable."
+        ],
+        "bullets": [
+          "Observed event grain: one row per event that happened at an instant.",
+          "Future commitment grain: one row per local-time promise in a named region.",
+          "Derived instant grain: a computed interpretation of that promise under a specific rule set and boundary-resolution policy."
+        ],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "-- Illustrative PostgreSQL 18-style schema. Not executed here.\n-- PostgreSQL timestamp behavior should be checked against the exact\n-- database version and client settings used by the application.\n\nCREATE TABLE retail_order_event (\n  order_event_id text PRIMARY KEY,\n  order_id text NOT NULL,\n  event_type text NOT NULL,\n  occurred_at_utc timestamptz NOT NULL,\n  event_time_zone_id text NOT NULL,\n  event_offset_minutes smallint NOT NULL,\n  event_local_timestamp timestamp NOT NULL,\n  captured_at_utc timestamptz NOT NULL\n);\n\nCREATE TABLE retail_store_local_commitment (\n  commitment_id text PRIMARY KEY,\n  store_id text NOT NULL,\n  commitment_type text NOT NULL,\n  intended_local_date date NOT NULL,\n  intended_local_time time NOT NULL,\n  time_zone_id text NOT NULL,\n  nonexistent_local_time_policy text NOT NULL,\n  ambiguous_local_time_policy text NOT NULL,\n  derived_instant_utc timestamptz,\n  derivation_rule_version text,\n  derived_at_utc timestamptz\n);\n\n-- Example policy values might be application-controlled strings such as:\n-- move_forward_to_first_valid_time\n-- reject_nonexistent_local_time\n-- choose_earlier_occurrence\n-- choose_later_occurrence"
+          }
+        ]
+      },
+      {
+        "id": "counterexample-fixed-offset-column",
+        "heading": "Counterexample: the fixed-offset column that looks complete",
+        "paragraphs": [
+          "Suppose a hypothetical retailer stores future promotion launches as local timestamp plus offset minutes. The row says the summer promotion starts at 2026-07-01 09:00 with offset -05:00. At first glance this seems complete: any engineer can convert it to UTC. But the record no longer says why -05:00 was selected, whether the store is in a region that observes a summer offset, or whether a rule update should change the derived instant before launch.",
+          "The model has converted a business promise into an accidental calculation result. If the business meaning is open at 09:00 according to the store’s regional clock, the regional identifier is not metadata decoration. It is part of the key needed to interpret the promise.",
+          "There is also a reporting consequence. Around the autumn repeated hour, a local timestamp without offset or fold policy can collapse two different instants into one apparent time. Around the spring skipped hour, a local timestamp can describe a time that never occurred. A fixed offset can disambiguate a past boundary instant if it is correct for that instant, but it still cannot tell you the future regional rule to use for another date."
+        ],
+        "bullets": [
+          "Bad sign: a future local commitment has local timestamp and offset, but no regional time-zone identifier.",
+          "Bad sign: the application silently accepts nonexistent local times without recording the policy used.",
+          "Bad sign: analytics models group by local timestamp around a repeated hour without retaining instant, offset, or occurrence policy.",
+          "Better sign: the model can answer both questions separately: what instant was derived, and which regional local-time promise produced it."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "a-practical-diagnostic",
+        "heading": "A diagnostic for existing tables",
+        "paragraphs": [
+          "You can review an existing model with a short diagnostic. First, classify each timestamp column as one of four meanings: observed instant, processing time, local display value, or future local intention. The dangerous columns are the ones that mix those meanings, especially when the column name contains scheduled, effective, opens, closes, renews, expires, pickup, delivery, appointment, or cutoff.",
+          "Second, check whether every future local intention has a regional time-zone identifier. If the only companion is an offset, the model cannot preserve regional rules. If the only companion is a store, account, or customer identifier, verify that the time-zone relationship is historically modeled and not just looked up from today’s profile record. A customer can move; a store can change assigned region; a business can correct old reference data. The timestamp row should retain the rule context it needs.",
+          "Third, check boundary behavior explicitly. Create a small fixture with a skipped local hour and a repeated local hour, even if your primary business region rarely changes clocks. The goal is not to predict every legal rule. The goal is to force the model to state what happens when local time is not a simple continuous sequence.",
+          "Finally, decide whether derived UTC instants should be refreshed after time-zone rule updates. Some businesses want the local promise to win: if the region changes its rules before the appointment, the UTC instant should move so the appointment remains at 09:00 local. Other businesses want the originally derived instant to win after confirmation. The data model should make that choice explicit instead of hiding it inside a one-time offset conversion."
+        ],
+        "bullets": [
+          "Name the semantic role of each timestamp column before changing types.",
+          "For future local commitments, require time_zone_id and boundary-resolution policy.",
+          "For observed events, keep the UTC instant even if local reporting columns are also stored.",
+          "Document whether rule updates recalculate future derived instants or preserve the previously derived instant."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "postgresql-note",
+        "heading": "A PostgreSQL note: timestamp with time zone is not a region column",
+        "paragraphs": [
+          "PostgreSQL’s date/time documentation is useful because it shows a common source of confusion. PostgreSQL 18 has timestamp without time zone and timestamp with time zone. For timestamp with time zone, input that includes a time zone is converted to UTC for storage; output is converted from UTC to the session time zone unless another conversion is requested. That is valuable for instants, but it does not by itself preserve the original regional identifier as a business attribute.",
+          "PostgreSQL 18 also distinguishes full time-zone names from abbreviations. Its documentation notes that abbreviations represent specific offsets, while many full names can imply daylight-saving transition rules and therefore more than one possible UTC offset. The AT TIME ZONE operator can convert a timestamp without time zone by assuming the value is in a named zone, or render a timestamp with time zone as it would appear in another zone. That conversion feature is not the same thing as storing the business promise that created the value.",
+          "This means a table can use timestamptz correctly and still be missing the most important fact for future local commitments. If the application receives 2026-07-01 09:00 America/New_York as a local promise, storing only the resulting timestamptz loses the statement that the promise was tied to America/New_York rules. The same instant could have been derived from many local promises in many regions.",
+          "The modeling rule is therefore simple: database timestamp types help represent values, but they do not decide your time semantics. Put the semantics in the schema. If a row needs a regional rule set for future interpretation, give that rule set its own column and validate it as reference data."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      },
+      {
+        "id": "calendar-standard-note",
+        "heading": "A calendar-standard note: local time plus zone is a durable shape",
+        "paragraphs": [
+          "The same modeling idea appears outside databases. RFC 5545, the iCalendar specification, separates UTC date-times, floating local date-times, and local date-times with a time-zone reference. It also defines behavior for local times that occur twice or do not occur during clock changes. That is not a database schema prescription, but it is useful supporting evidence: mature scheduling formats do not treat a bare fixed offset as the whole story for local-time commitments.",
+          "For recurring calendar entries, RFC 5545 recommends using local time with a time-zone reference so recurrence instances keep the same local start time across time-zone changes. Data models for store hours, renewal schedules, appointment slots, and cutoff times often need the same shape even when they are not exporting calendar files."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      }
+    ],
+    "takeaways": [
+      "A fixed offset can translate one local timestamp, but it cannot preserve the regional rules needed to interpret future local times.",
+      "Store observed events as instants; store future local commitments as local date, local time, regional time-zone identifier, and boundary-resolution policy.",
+      "Timestamp-with-time-zone database types are useful for instants, but they should not be treated as substitutes for an explicit time_zone_id when the business promise is regional local time.",
+      "Use a small boundary fixture with skipped and repeated local hours to test whether a model has hidden assumptions about local time being continuous and unique."
+    ],
+    "sources": [
+      {
+        "title": "PostgreSQL: Documentation: 18: 8.5. Date/Time Types",
+        "url": "https://www.postgresql.org/docs/18/datatype-datetime.html"
+      },
+      {
+        "title": "PostgreSQL: Documentation: 18: 9.9. Date/Time Functions and Operators",
+        "url": "https://www.postgresql.org/docs/18/functions-datetime.html"
+      },
+      {
+        "title": "Time Zones",
+        "url": "https://www.iana.org/time-zones"
+      },
+      {
+        "title": "RFC 5545 - Internet Calendaring and Scheduling Core Object Specification (iCalendar)",
+        "url": "https://datatracker.ietf.org/doc/html/rfc5545/"
+      }
+    ],
+    "requiresVerification": false,
+    "verificationNotes": []
+  },
+  {
+    "slug": "epoch-units-and-timestamp-conversion",
+    "title": "Epoch units and timestamp conversion",
+    "description": "A practical guide to detecting seconds-versus-milliseconds epoch mistakes with plausible event-time ranges and a small hypothetical retail fixture.",
+    "primaryKeyword": "Epoch units and timestamp conversion",
+    "relatedKeywords": [
+      "Epoch units and timestamp conversion"
+    ],
+    "category": "Data Modeling",
+    "level": "Intermediate",
+    "readTime": "6 min",
+    "datePublished": "2026-12-08",
+    "dateModified": "2026-12-08",
+    "canonicalUrl": "https://jwatterson.com/writing/epoch-units-and-timestamp-conversion",
+    "status": "published",
+    "sourceHash": "0fbdf1a78fe84d8c",
+    "lead": "Epoch timestamps look portable until a pipeline silently treats milliseconds as seconds, or seconds as milliseconds. The safest first diagnostic is not a library trick; it is a plausible event-time range based on what the data is supposed to represent.",
+    "sections": [
+      {
+        "id": "problem",
+        "heading": "The problem: epoch numbers do not carry their unit",
+        "paragraphs": [
+          "A raw epoch value such as 1710064800 is not self-describing. In a Unix-epoch convention, it can represent seconds after 1970-01-01 00:00:00 UTC. The value 1710064800000 is the same instant expressed in milliseconds. If the unit is dropped in transit, both values can arrive in a numeric column named event_time, timestamp, created_at, event_epoch, or something equally vague.",
+          "Seconds-versus-milliseconds mistakes usually fail in one of two ways. If milliseconds are interpreted as seconds, timestamps jump far into the future. If seconds are interpreted as milliseconds, timestamps collapse toward January 1970. Both errors may still produce a syntactically valid timestamp in some systems, so the pipeline may not fail. The data merely becomes wrong.",
+          "The practical test is to compare the raw number against a plausible event-time range. If a hypothetical retail order feed only contains events from February 2024 through January 2025, then a decoded timestamp in 1970 is not plausible, and a decoded timestamp thousands of years away is not plausible. This is different from testing whether a timestamp can be parsed. The question is whether it could be true for this dataset."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      },
+      {
+        "id": "fixture",
+        "heading": "A boundary-heavy fixture for unit detection",
+        "paragraphs": [
+          "Use a small fixture that includes troublesome boundaries, not just an arbitrary midday timestamp. The following hypothetical retail-order events are in UTC and intentionally span a leap day, a daylight-saving transition day in some local jurisdictions, and a year boundary. The daylight-saving case is represented in UTC on purpose; this unit check should not depend on the session time zone or a local clock rule.",
+          "The fixture includes correctly represented seconds and correctly represented milliseconds. In a real intake table, one canonical unit is usually easier to govern. Mixed examples are included here to make the diagnostic visible. The intended plausible business range is from 2024-02-01 00:00:00 UTC, inclusive, through 2025-02-01 00:00:00 UTC, exclusive.",
+          "The checked arithmetic is: 2024-02-29 00:00:00 UTC is 1709164800 seconds after the Unix epoch, so the millisecond form is 1709164800000. 2024-03-10 10:00:00 UTC is 1710064800 seconds, or 1710064800000 milliseconds. 2025-01-01 00:00:00 UTC is 1735689600 seconds, or 1735689600000 milliseconds."
+        ],
+        "bullets": [
+          "Hypothetical event order_1001: 2024-02-28 23:59:59 UTC, seconds value 1709164799.",
+          "Hypothetical event order_1002: 2024-02-29 00:00:00 UTC, milliseconds value 1709164800000.",
+          "Hypothetical event order_1003: 2024-03-10 09:59:59 UTC, seconds value 1710064799.",
+          "Hypothetical event order_1004: 2024-03-10 10:00:00 UTC, milliseconds value 1710064800000.",
+          "Hypothetical event order_1005: 2024-12-31 23:59:59 UTC, seconds value 1735689599.",
+          "Hypothetical event order_1006: 2025-01-01 00:00:00 UTC, milliseconds value 1735689600000."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "range-diagnostic",
+        "heading": "Classify the raw value before converting it",
+        "paragraphs": [
+          "The diagnostic should classify the raw number first, then convert with the inferred unit. The following SQL is illustrative PostgreSQL-style SQL. It has not been executed here. It uses UTC bounds, compares each raw value to the same bounds expressed in seconds and milliseconds, and only then converts the value for inspection. PostgreSQL documentation for to_timestamp describes its numeric Unix-epoch argument in seconds, so the millisecond branch divides by 1000 before conversion.",
+          "The important part is not the exact SQL dialect. The important part is the shape of the test: define expected event-time bounds, convert those bounds into each candidate epoch unit, classify, and count any values that do not fit exactly one expected unit. This catches the common mistake where a column is converted first and filtered later, which can hide a unit error behind a valid timestamp type."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "WITH raw_events(event_id, raw_epoch) AS (\n  VALUES\n    ('order_1001', 1709164799::bigint),\n    ('order_1002', 1709164800000::bigint),\n    ('order_1003', 1710064799::bigint),\n    ('order_1004', 1710064800000::bigint),\n    ('order_1005', 1735689599::bigint),\n    ('order_1006', 1735689600000::bigint),\n    ('seconds_value_if_wrongly_divided', 1709164800::bigint),\n    ('millis_value_if_not_divided', 1709164800000::bigint)\n), bounds AS (\n  SELECT\n    EXTRACT(EPOCH FROM TIMESTAMPTZ '2024-02-01 00:00:00+00') AS min_s,\n    EXTRACT(EPOCH FROM TIMESTAMPTZ '2025-02-01 00:00:00+00') AS max_s\n), classified AS (\n  SELECT\n    e.event_id,\n    e.raw_epoch,\n    CASE\n      WHEN e.raw_epoch >= b.min_s AND e.raw_epoch < b.max_s\n        THEN 'seconds'\n      WHEN e.raw_epoch >= b.min_s * 1000 AND e.raw_epoch < b.max_s * 1000\n        THEN 'milliseconds'\n      ELSE 'outside_plausible_range'\n    END AS inferred_unit,\n    CASE\n      WHEN e.raw_epoch >= b.min_s AND e.raw_epoch < b.max_s\n        THEN to_timestamp(e.raw_epoch::double precision) AT TIME ZONE 'UTC'\n      WHEN e.raw_epoch >= b.min_s * 1000 AND e.raw_epoch < b.max_s * 1000\n        THEN to_timestamp((e.raw_epoch / 1000.0)::double precision) AT TIME ZONE 'UTC'\n      ELSE NULL\n    END AS interpreted_event_time_utc\n  FROM raw_events e\n  CROSS JOIN bounds b\n)\nSELECT *\nFROM classified\nORDER BY event_id;"
+          }
+        ]
+      },
+      {
+        "id": "expected-reading",
+        "heading": "How to read the result",
+        "paragraphs": [
+          "For the six fixture rows, the expected classification alternates between seconds and milliseconds according to the raw value. The interpreted UTC timestamps land on the intended boundary instants: the leap-day boundary, the March UTC boundary, and the year boundary. That is the happy path for the diagnostic, not necessarily the desired final model.",
+          "In a modeled event table, a single timestamp column should usually be normalized to one semantic type, such as an event_time_utc timestamp plus optional metadata recording the source unit. Mixed units inside one raw column are an ingestion concern, not a good long-term contract. The diagnostic helps you prove what arrived before you standardize it.",
+          "The two rows with warning-style names show a common trap. A value like 1709164800 is plausible seconds for 2024-02-29. It only becomes bad if someone divides it by 1000 and treats it as milliseconds, which would place it near January 1970. Conversely, 1709164800000 is plausible milliseconds for 2024-02-29. It only becomes bad if someone feeds it directly to a seconds converter, which would land far beyond the plausible business range. Therefore the raw value can often tell you the likely unit, but the conversion code determines whether the pipeline is correct."
+        ],
+        "bullets": [
+          "If the raw value falls inside the seconds range, convert it as seconds.",
+          "If the raw value falls inside the milliseconds range, divide by 1000 or use the platform’s millisecond-aware conversion function.",
+          "If the raw value fits neither range, do not silently coerce it; quarantine it or fail the load with a clear unit error.",
+          "If both ranges are possible for your historical data, add source-system metadata or a stronger contract. Do not guess from digit count alone."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "counterexample",
+        "heading": "Why digit count is not enough",
+        "paragraphs": [
+          "Digit count is a useful smell test, but it is not a data contract. Around contemporary dates, epoch seconds are often 10 digits and epoch milliseconds are often 13 digits. That observation catches many obvious errors, but it does not express the business semantics of the dataset.",
+          "A plausible-range check is stricter and more portable. In this example, the retail order feed should contain event times from 2024-02-01 through 2025-02-01. The corresponding seconds interval is 1706745600 through 1738368000, with the upper bound treated as exclusive. The corresponding milliseconds interval is 1706745600000 through 1738368000000, again with the upper bound exclusive. A value is acceptable only if it lands in one of those intervals for a declared candidate unit.",
+          "This also protects backfills. Suppose a team backfills archived customer events from 1999. A digit-count rule built around modern 10-digit seconds can mislead reviewers, while a range rule can be changed to the known archive period. The diagnostic should follow the data’s expected event time, not a global assumption about what epoch lengths look like today."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      },
+      {
+        "id": "modeling-contract",
+        "heading": "Turn the diagnostic into a modeling contract",
+        "paragraphs": [
+          "The durable fix is to make the unit explicit at the boundary of the model. Raw ingestion can keep raw_epoch and source_epoch_unit for traceability. The cleaned layer should expose a normalized event_time_utc and, if useful, retain the original raw value for audit. Downstream consumers should not need to remember whether a particular source emitted seconds, milliseconds, microseconds, or an ISO timestamp string.",
+          "A simple contract has three parts. First, declare the expected event-time range for the feed or batch. Second, declare the accepted raw unit or accepted set of units. Third, reject or quarantine rows that cannot be classified without ambiguity. This is a data quality rule, but it is also a semantic modeling rule: it defines what the timestamp means.",
+          "Window functions can help summarize failures by source file, source system, or load batch after classification because they calculate across related rows without collapsing every row into a single aggregate output. Streaming systems also care about event time for windows and watermarks. Spark Structured Streaming, for example, defines watermarks from an event-time column and a delay threshold for late data. That makes unit correctness a prerequisite: the event-time value must be in the right unit before it participates in time-based grouping, lateness checks, deduplication, or retention logic."
+        ],
+        "bullets": [
+          "Store timestamps with a clear semantic name such as event_time_utc rather than a vague name such as timestamp.",
+          "Keep raw_epoch only as a raw-source field unless consumers explicitly need it.",
+          "Make source_epoch_unit an enumerated value when a source can send more than one unit.",
+          "Use plausible event-time bounds in tests, not only parser success or non-null checks."
+        ],
+        "codeExamples": []
+      }
+    ],
+    "takeaways": [
+      "Epoch values are not self-describing; classify the unit before converting the value into a timestamp.",
+      "Plausible event-time ranges catch seconds-versus-milliseconds mistakes that still produce syntactically valid timestamps.",
+      "A boundary-heavy fixture with leap-day and year-boundary events makes unit errors easier to see and harder to dismiss.",
+      "Digit count is a smell test, not a contract. The expected business period is the stronger diagnostic.",
+      "Normalize raw epoch values into a clearly named event_time_utc field before downstream time-window logic depends on them."
+    ],
+    "sources": [
+      {
+        "title": "PostgreSQL: Documentation: 19: 9.9. Date/Time Functions and Operators",
+        "url": "https://www.postgresql.org/docs/current/functions-datetime.html"
+      },
+      {
+        "title": "PostgreSQL: Documentation: 19: 8.5. Date/Time Types",
+        "url": "https://www.postgresql.org/docs/current/datatype-datetime.html"
+      },
+      {
+        "title": "PostgreSQL: Documentation: 19: 3.5. Window Functions",
+        "url": "https://www.postgresql.org/docs/current/tutorial-window.html"
+      },
+      {
+        "title": "Structured Streaming Programming Guide - Spark 4.3.0 Documentation",
+        "url": "https://spark.apache.org/docs/4.3.0/streaming/apis-on-dataframes-and-datasets.html"
+      }
+    ],
+    "requiresVerification": false,
+    "verificationNotes": []
+  },
+  {
+    "slug": "overlapping-validity-intervals",
+    "title": "Overlapping validity intervals",
+    "description": "A practical guide to finding and resolving simultaneous validity intervals for the same entity, using a hypothetical customer-tier fixture and deterministic interval rules.",
+    "primaryKeyword": "Overlapping validity intervals",
+    "relatedKeywords": [
+      "Overlapping validity intervals"
+    ],
+    "category": "Data Modeling",
+    "level": "Intermediate",
+    "readTime": "9 min",
+    "datePublished": "2026-12-08",
+    "dateModified": "2026-12-08",
+    "canonicalUrl": "https://jwatterson.com/writing/overlapping-validity-intervals",
+    "status": "published",
+    "sourceHash": "0c81aa50c2039e13",
+    "lead": "Overlapping validity intervals happen when two or more rows claim to describe the same entity at the same event time. For data engineers, the hard part is not writing a query that finds duplicate keys. It is deciding whether a boundary is truly simultaneous, whether it is a harmless handoff, and how to collapse competing versions without inventing history.",
+    "sections": [
+      {
+        "id": "define-the-interval-contract",
+        "heading": "Define the interval contract before searching for overlaps",
+        "paragraphs": [
+          "Use an explicit interval contract before searching for overlaps. A durable default for validity history is the half-open interval: a row is effective from valid_from inclusive until valid_to exclusive. Written as [valid_from, valid_to), this means a customer can have one tier ending exactly at 2026-03-01 00:00:00 and another beginning at that same instant without overlap. If the old row ends at 2026-03-01 00:00:00 and the new row starts at 2026-03-01 00:00:00, there is no simultaneous version under this contract.",
+          "This article uses a hypothetical customer-tier history. The same pattern applies to product prices, account statuses, contract terms, or any dimension where an entity can have only one valid version at a time. The SQL examples are shaped for PostgreSQL-style syntax and are illustrative; no execution result is claimed.",
+          "The minimum contract is: one entity key, one valid_from timestamp, one valid_to timestamp, and a rule for open-ended rows. Open-ended rows can be represented as NULL in storage, then normalized during comparison. PostgreSQL documents timestamp types and also supports special date/time values such as infinity, but a portable sentinel timestamp can be easier when the model must run across more than one SQL engine. The important point is not the specific database feature; it is making the comparison rule unambiguous.",
+          "Before checking overlaps, reject invalid intervals. Under a half-open contract, valid_to must be NULL or greater than valid_from. A zero-length row where valid_from equals valid_to covers no time. A negative interval where valid_to is before valid_from is worse: it means the source cannot be interpreted without correction."
+        ],
+        "bullets": [
+          "Use event time or business-effective time for valid_from and valid_to, not pipeline processing time.",
+          "Treat [start, end) as the default unless the business explicitly requires another convention.",
+          "Back-to-back rows are valid when the first valid_to equals the next valid_from.",
+          "NULL valid_to means the row is open-ended, not that its end time can be ignored during comparison.",
+          "If business dates are local calendar days, document the time zone and day-boundary convention before converting them to timestamps."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "build-a-troublesome-fixture",
+        "heading": "Build a fixture that includes real boundary cases",
+        "paragraphs": [
+          "A useful fixture should contain more than the happy path. It should include a clean handoff, a late correction that overlaps prior history, simultaneous open-ended rows, and an invalid zero-length row. That prevents a detection query from confusing every adjacent boundary with a true overlap.",
+          "The fixture below is hypothetical. source_rank is a made-up business priority where a higher value wins during conflict resolution. recorded_at is the time the version was recorded by the platform, not the validity time. It is only a tie-breaker after the business priority has been applied.",
+          "The intended interpretation is: C100 had an original bronze-to-silver history, then a higher-priority correction says the customer was gold from February 15 through April 1. C200 has a clean handoff from basic to plus. C300 has two open-ended versions starting at the same instant, and the higher-priority VIP row should win if that priority rule is accepted. C400 is invalid because it starts and ends at the same timestamp."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "WITH customer_tier_history AS (\n  SELECT *\n  FROM (VALUES\n    ('v1', 'C100', 'bronze',   TIMESTAMP '2026-01-01 00:00:00', TIMESTAMP '2026-03-01 00:00:00', 10, TIMESTAMP '2026-01-01 01:00:00'),\n    ('v2', 'C100', 'silver',   TIMESTAMP '2026-03-01 00:00:00', TIMESTAMP '2026-05-01 00:00:00', 10, TIMESTAMP '2026-03-01 01:00:00'),\n    ('v3', 'C100', 'gold',     TIMESTAMP '2026-02-15 00:00:00', TIMESTAMP '2026-04-01 00:00:00', 20, TIMESTAMP '2026-04-02 09:00:00'),\n    ('v4', 'C100', 'platinum', TIMESTAMP '2026-05-01 00:00:00', NULL,                              10, TIMESTAMP '2026-05-01 01:00:00'),\n    ('v5', 'C200', 'basic',    TIMESTAMP '2026-01-01 00:00:00', TIMESTAMP '2026-02-01 00:00:00', 10, TIMESTAMP '2026-01-01 01:00:00'),\n    ('v6', 'C200', 'plus',     TIMESTAMP '2026-02-01 00:00:00', TIMESTAMP '2026-03-01 00:00:00', 10, TIMESTAMP '2026-02-01 01:00:00'),\n    ('v7', 'C300', 'standard', TIMESTAMP '2026-04-10 00:00:00', NULL,                              10, TIMESTAMP '2026-04-10 01:00:00'),\n    ('v8', 'C300', 'vip',      TIMESTAMP '2026-04-10 00:00:00', NULL,                              20, TIMESTAMP '2026-04-10 01:05:00'),\n    ('v9', 'C400', 'trial',    TIMESTAMP '2026-06-01 00:00:00', TIMESTAMP '2026-06-01 00:00:00', 10, TIMESTAMP '2026-06-01 01:00:00')\n  ) AS t(version_id, customer_id, tier, valid_from, valid_to, source_rank, recorded_at)\n)\nSELECT *\nFROM customer_tier_history;"
+          }
+        ]
+      },
+      {
+        "id": "locate-simultaneous-versions",
+        "heading": "Locate simultaneous versions with the overlap predicate",
+        "paragraphs": [
+          "For half-open intervals, two rows overlap when each row starts before the other row ends. In symbols: a.start < b.end and b.start < a.end. That expression is the core diagnostic. It correctly excludes back-to-back intervals, because if a.end equals b.start, then b.start < a.end is false.",
+          "Normalize open-ended rows before comparison. In the query below, NULL valid_to becomes a sentinel timestamp. The sentinel is not stored back into the model; it only gives the comparison a finite value. If your database supports a native positive infinity timestamp and your team accepts it, that can be cleaner. Otherwise, choose a sentinel outside the business domain and document it.",
+          "The first query separates invalid rows. The second query finds overlapping pairs. On the fixture, the invalid-row check returns v9. The overlap check returns three conflicts: C100 v1 with v3 from February 15 to March 1, C100 v2 with v3 from March 1 to April 1, and C300 v7 with v8 from April 10 onward. C200 is not returned because its rows are adjacent but not simultaneous."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "WITH customer_tier_history AS (...),\nnormalized AS (\n  SELECT\n    *,\n    COALESCE(valid_to, TIMESTAMP '9999-12-31 00:00:00') AS valid_to_cmp\n  FROM customer_tier_history\n)\nSELECT version_id, customer_id, tier, valid_from, valid_to\nFROM normalized\nWHERE valid_to IS NOT NULL\n  AND valid_to <= valid_from;"
+          },
+          {
+            "language": "sql",
+            "code": "WITH customer_tier_history AS (...),\nnormalized AS (\n  SELECT\n    *,\n    COALESCE(valid_to, TIMESTAMP '9999-12-31 00:00:00') AS valid_to_cmp\n  FROM customer_tier_history\n),\nvalid_intervals AS (\n  SELECT *\n  FROM normalized\n  WHERE valid_to IS NULL OR valid_to > valid_from\n)\nSELECT\n  a.customer_id,\n  a.version_id AS left_version_id,\n  b.version_id AS right_version_id,\n  GREATEST(a.valid_from, b.valid_from) AS overlap_from,\n  LEAST(a.valid_to_cmp, b.valid_to_cmp) AS overlap_to\nFROM valid_intervals a\nJOIN valid_intervals b\n  ON a.customer_id = b.customer_id\n AND a.version_id < b.version_id\n AND a.valid_from < b.valid_to_cmp\n AND b.valid_from < a.valid_to_cmp\nORDER BY a.customer_id, overlap_from, left_version_id, right_version_id;"
+          }
+        ]
+      },
+      {
+        "id": "use-a-window-diagnostic-for-scale",
+        "heading": "Use a window diagnostic to flag rows, not pairs",
+        "paragraphs": [
+          "The pairwise join is excellent for investigation because it shows both versions involved in each conflict. It can be expensive and noisy when an entity has many overlapping rows. A complementary diagnostic is to sort each entity’s intervals by valid_from and compare each row with the maximum end timestamp already seen. PostgreSQL window functions support calculations across rows related to the current row, which is exactly what this diagnostic needs.",
+          "A simple LAG(valid_to) check can miss containment. Suppose one long interval runs from January through December and several short intervals start inside it. The immediately prior row after sorting may not be the long one. The safer pattern is a running maximum over all prior valid_to values. If the current valid_from is earlier than that prior maximum, the current row overlaps something before it.",
+          "This diagnostic does not identify every partner row. It answers a different operational question: which rows need investigation? Use it for data quality gates, then use the pairwise query to produce a repair ticket or correction set."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "WITH customer_tier_history AS (...),\nnormalized AS (\n  SELECT\n    *,\n    COALESCE(valid_to, TIMESTAMP '9999-12-31 00:00:00') AS valid_to_cmp\n  FROM customer_tier_history\n  WHERE valid_to IS NULL OR valid_to > valid_from\n),\nordered AS (\n  SELECT\n    *,\n    MAX(valid_to_cmp) OVER (\n      PARTITION BY customer_id\n      ORDER BY valid_from, valid_to_cmp, version_id\n      ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING\n    ) AS prior_max_valid_to\n  FROM normalized\n)\nSELECT customer_id, version_id, tier, valid_from, valid_to, prior_max_valid_to\nFROM ordered\nWHERE prior_max_valid_to IS NOT NULL\n  AND valid_from < prior_max_valid_to\nORDER BY customer_id, valid_from, version_id;"
+          }
+        ]
+      },
+      {
+        "id": "resolve-by-segmenting-time",
+        "heading": "Resolve conflicts by segmenting time, then choosing one winner per segment",
+        "paragraphs": [
+          "Deleting one of the overlapping rows is usually too blunt. The C100 correction does not simply replace the original history forever. It should override bronze only from February 15 to March 1 and silver only from March 1 to April 1. Before February 15, bronze is still the best known version. After April 1, silver resumes until platinum starts.",
+          "A deterministic repair pattern is to split each entity’s timeline at every boundary, then pick the winning candidate for each atomic segment. A boundary is any valid_from or valid_to timestamp from a valid interval. Once boundaries are collected, every segment between two adjacent boundaries has a stable set of candidate rows covering it. Rank candidates by business rules: trusted source, correction priority, recorded_at, and a final stable key such as version_id. The final key does not create chronology; it only makes the result reproducible when all business tie-breakers are equal.",
+          "The illustrative query below produces winning atomic segments and then collapses adjacent output segments when the chosen version and attributes are identical. On the fixture, the expected resolved C100 history is bronze from January 1 to February 15, gold from February 15 to April 1, silver from April 1 to May 1, and platinum from May 1 onward. C200 remains basic then plus. C300 resolves to VIP from April 10 onward. C400 should be quarantined before this step because it is not a valid interval."
+        ],
+        "bullets": [
+          "Make the precedence rule explicit before applying it.",
+          "Keep the original rows available for audit; write resolved rows to a derived table or correction layer.",
+          "Merge adjacent output segments only when the chosen version and attributes are identical.",
+          "If two rows still tie after all rules, fail the batch or route the entity for manual decision instead of choosing randomly."
+        ],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "WITH customer_tier_history AS (...),\nvalid_intervals AS (\n  SELECT\n    *,\n    COALESCE(valid_to, TIMESTAMP '9999-12-31 00:00:00') AS valid_to_cmp\n  FROM customer_tier_history\n  WHERE valid_to IS NULL OR valid_to > valid_from\n),\nboundaries AS (\n  SELECT customer_id, valid_from AS boundary_ts\n  FROM valid_intervals\n  UNION\n  SELECT customer_id, valid_to_cmp AS boundary_ts\n  FROM valid_intervals\n),\nsegments AS (\n  SELECT\n    customer_id,\n    boundary_ts AS segment_from,\n    LEAD(boundary_ts) OVER (\n      PARTITION BY customer_id\n      ORDER BY boundary_ts\n    ) AS segment_to\n  FROM boundaries\n),\ncandidates AS (\n  SELECT\n    s.customer_id,\n    s.segment_from,\n    s.segment_to,\n    h.version_id,\n    h.tier,\n    h.source_rank,\n    h.recorded_at,\n    ROW_NUMBER() OVER (\n      PARTITION BY s.customer_id, s.segment_from, s.segment_to\n      ORDER BY h.source_rank DESC, h.recorded_at DESC, h.version_id DESC\n    ) AS winner_rank\n  FROM segments s\n  JOIN valid_intervals h\n    ON h.customer_id = s.customer_id\n   AND h.valid_from <= s.segment_from\n   AND h.valid_to_cmp >= s.segment_to\n  WHERE s.segment_to IS NOT NULL\n    AND s.segment_from < s.segment_to\n),\nwinners AS (\n  SELECT customer_id, segment_from, segment_to, version_id, tier\n  FROM candidates\n  WHERE winner_rank = 1\n),\nmarked AS (\n  SELECT\n    *,\n    CASE\n      WHEN LAG(version_id) OVER w = version_id\n       AND LAG(tier) OVER w = tier\n       AND LAG(segment_to) OVER w = segment_from\n      THEN 0\n      ELSE 1\n    END AS starts_new_group\n  FROM winners\n  WINDOW w AS (PARTITION BY customer_id ORDER BY segment_from, segment_to, version_id)\n),\ngrouped AS (\n  SELECT\n    *,\n    SUM(starts_new_group) OVER (\n      PARTITION BY customer_id\n      ORDER BY segment_from, segment_to, version_id\n      ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n    ) AS segment_group\n  FROM marked\n)\nSELECT\n  customer_id,\n  MIN(segment_from) AS valid_from,\n  CASE\n    WHEN MAX(segment_to) = TIMESTAMP '9999-12-31 00:00:00' THEN NULL\n    ELSE MAX(segment_to)\n  END AS valid_to,\n  version_id,\n  tier\nFROM grouped\nGROUP BY customer_id, segment_group, version_id, tier\nORDER BY customer_id, valid_from;"
+          }
+        ]
+      },
+      {
+        "id": "avoid-common-counterexamples",
+        "heading": "Avoid the common counterexamples",
+        "paragraphs": [
+          "The most common false positive is treating closed intervals as if both endpoints are included. If one row is valid through midnight and the next starts at midnight, a closed-interval interpretation says both are valid at the boundary. Most analytical history tables avoid that ambiguity by using half-open intervals. If your source system uses dates rather than timestamps, decide whether a date means the beginning of the day, the whole calendar day, or a business-local day. Do not mix those meanings in the same model.",
+          "Another counterexample is resolving by processing order. If the late C100 correction arrived on April 2, processing order would place it after the silver row and could tempt a pipeline to append it as a new current state. That is not a validity rule. Event time says the correction applies to February and March. Processing time may be useful for audit and tie-breaking, but it should not redefine the historical interval.",
+          "Streaming systems make this distinction especially important because event-time columns and processing triggers answer different questions. A processing trigger can control when work runs, while validity intervals describe when a business fact is true. Those concepts should not be collapsed into one timestamp just because a pipeline processes records in a particular order.",
+          "Finally, do not hide unresolved overlaps by selecting the latest row in every query. That makes dashboards appear stable while leaving contradictory history in the model. A better pattern is to maintain a raw history table, a conflict diagnostic, and a resolved validity table with documented precedence. The raw table preserves evidence. The diagnostic shows where the contract was violated. The resolved table gives downstream users one version per entity per instant."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      }
+    ],
+    "takeaways": [
+      "Overlaps are found with the half-open interval predicate: a.start < b.end and b.start < a.end.",
+      "Back-to-back rows are not overlaps when the model uses [valid_from, valid_to) semantics.",
+      "A running maximum window diagnostic catches overlaps that a simple LAG check can miss.",
+      "Resolve conflicts by splitting time into atomic segments and choosing one winner per segment with explicit precedence rules.",
+      "Separate invalid intervals, overlap diagnostics, and resolved history so downstream consumers do not inherit contradictory versions."
+    ],
+    "sources": [
+      {
+        "title": "PostgreSQL: Documentation: 19: 8.5. Date/Time Types",
+        "url": "https://www.postgresql.org/docs/current/datatype-datetime.html"
+      },
+      {
+        "title": "PostgreSQL: Documentation: 19: 3.5. Window Functions",
+        "url": "https://www.postgresql.org/docs/current/tutorial-window.html"
+      },
+      {
+        "title": "PostgreSQL: Documentation: 19: 9.23. Window Functions",
+        "url": "https://www.postgresql.org/docs/current/functions-window.html"
+      },
+      {
+        "title": "Structured Streaming Programming Guide - Spark 4.2.0 Documentation",
+        "url": "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html"
+      }
+    ],
+    "requiresVerification": false,
+    "verificationNotes": []
+  },
+  {
+    "slug": "unicode-normalization-in-matching-keys",
+    "title": "Unicode normalization in matching keys",
+    "description": "A practical guide to proving why two visually identical strings can fail equality checks, using a raw payload and a validated analytical representation.",
+    "primaryKeyword": "Unicode normalization in matching keys",
+    "relatedKeywords": [
+      "Unicode normalization in matching keys"
+    ],
+    "category": "Data Modeling",
+    "level": "Intermediate",
+    "readTime": "7 min read",
+    "datePublished": "2026-12-08",
+    "dateModified": "2026-12-08",
+    "canonicalUrl": "https://jwatterson.com/writing/unicode-normalization-in-matching-keys",
+    "status": "published",
+    "sourceHash": "cc75913540634fd9",
+    "lead": "Two customer keys can look identical on a dashboard and still compare as different strings. The usual cause is not a bad join condition; it is a representation mismatch. Unicode allows some human-readable text to be represented by different code point sequences. Matching systems that compare raw code points will treat those sequences as different unless you define and apply a normalization rule at the representation boundary.",
+    "sections": [
+      {
+        "id": "the-problem-is-code-points-not-appearance",
+        "heading": "The problem is code points, not appearance",
+        "paragraphs": [
+          "A data engineer debugging a failed match often starts by copying two values into a text editor. That can be misleading. If the editor renders both values the same way, the problem may disappear from view while remaining present in the data.",
+          "Consider a hypothetical retail customer-event feed with a customer key that contains the name fragment José. One producer emits the letter é as a single precomposed code point, U+00E9. Another producer emits the letter e, U+0065, followed by a combining acute accent, U+0301. Many fonts render both sequences as José. A byte-for-byte or code-point equality check does not have to treat them as the same string.",
+          "This is the core diagnostic: visual identity is not the same as identifier equivalence. In Unicode terms, the two forms above are canonically equivalent, but their raw encoded representations differ. A matching key should not rely on whatever representation happened to arrive from a source system."
+        ],
+        "bullets": [
+          "Rendered value 1: José-42. Code points: U+004A U+006F U+0073 U+00E9 U+002D U+0034 U+0032.",
+          "Rendered value 2: José-42. Code points: U+004A U+006F U+0073 U+0065 U+0301 U+002D U+0034 U+0032.",
+          "A raw equality comparison over the code point sequence sees these as different.",
+          "A comparison after Unicode NFC normalization sees them as the same for this example."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "keep-raw-payloads-separate-from-analytical-keys",
+        "heading": "Keep raw payloads separate from analytical keys",
+        "paragraphs": [
+          "The safest modeling pattern is to separate what arrived from what you intend to match on. The raw payload is evidence. It should preserve the source value closely enough for replay, audit, debugging, and upstream conversations. The analytical representation is the validated form your warehouse, lakehouse, or serving model uses for equality.",
+          "That distinction prevents two common mistakes. The first mistake is silently rewriting the raw value and losing the ability to prove what changed. The second is matching on the raw value and assuming that a warehouse string comparison captures business equivalence. Neither assumption is a data modeling rule; both are accidents of representation.",
+          "A practical analytical representation for a matching key can include the original string, the original code points, the chosen normalization form, the normalized key, a flag that says whether normalization changed the value, and a validation status. The normalized key is what downstream joins should use. The original value is what operators inspect when something looks wrong.",
+          "For this acute-accent example, NFC is enough to compose U+0065 followed by U+0301 into U+00E9. That does not mean NFC is automatically the right rule for every identifier. NFKC is more aggressive because it applies compatibility mappings, which may be useful in restricted identifier systems but can also erase distinctions that matter in a business domain. The chosen form should be documented as part of the key contract rather than hidden inside a connector or transformation job.",
+          "The following JSON Lines fixture is illustrative. It has not been executed; it is included to make the representation boundary visible."
+        ],
+        "bullets": [
+          "Raw representation: preserve the incoming value and enough metadata to reproduce the source record.",
+          "Validated analytical representation: expose a normalized key and the rule used to create it.",
+          "Join contract: downstream models join on the normalized key, not on a visually inspected display string.",
+          "Audit contract: investigations can compare raw code points to normalized code points without guessing."
+        ],
+        "codeExamples": [
+          {
+            "language": "json",
+            "code": "{\"event_id\":\"r1\",\"source\":\"mobile_checkout\",\"customer_key\":\"Jos\\u00e9-42\",\"event_type\":\"order_created\"}\n{\"event_id\":\"r2\",\"source\":\"loyalty_import\",\"customer_key\":\"Jos\\u0065\\u0301-42\",\"event_type\":\"profile_updated\"}"
+          }
+        ]
+      },
+      {
+        "id": "worked-example-two-rows-one-analytical-key",
+        "heading": "Worked example: two rows, one analytical key",
+        "paragraphs": [
+          "Use the hypothetical payload above as a small fixture. It has two records that appear to refer to the same customer key. The first uses U+00E9. The second uses U+0065 followed by U+0301. If a pipeline groups by the raw customer_key, it produces two groups. If it first creates customer_key_nfc with Unicode NFC normalization and groups by that column, it produces one group.",
+          "The expected analytical representation is small enough to check by inspection. Record r1 starts with the raw sequence U+004A U+006F U+0073 U+00E9 U+002D U+0034 U+0032. NFC leaves it unchanged. Record r2 starts with U+004A U+006F U+0073 U+0065 U+0301 U+002D U+0034 U+0032. NFC composes U+0065 plus U+0301 into U+00E9, so the normalized sequence becomes U+004A U+006F U+0073 U+00E9 U+002D U+0034 U+0032.",
+          "That gives a clear reconciliation result. Raw grouping yields r1 under one key and r2 under another. Normalized grouping yields one key, José-42, with both event IDs attached. No claim about customer identity is being made from Unicode alone; the model is only solving the representation problem that prevented a like-for-like key comparison.",
+          "A useful validation output would make the transformation visible instead of hiding it. For r1, normalization_changed is false. For r2, normalization_changed is true. Both rows can remain valid if the business rule says NFC is the accepted representation for this key. If a downstream unique constraint or entity-resolution process detects multiple source records collapsing to one normalized key, that is not necessarily a normalization bug. It is a collision that the data model should surface intentionally."
+        ],
+        "bullets": [
+          "Raw group count for the fixture: 2 customer_key values.",
+          "NFC-normalized group count for the fixture: 1 customer_key_nfc value.",
+          "Rows changed by normalization: r2 only.",
+          "Rows preserved for audit: both r1 and r2 retain their original customer_key values."
+        ],
+        "codeExamples": [
+          {
+            "language": "text",
+            "code": "event_id | customer_key_raw | raw_code_points                           | customer_key_nfc | nfc_code_points                           | normalization_changed\nr1       | José-42          | 004A 006F 0073 00E9 002D 0034 0032      | José-42          | 004A 006F 0073 00E9 002D 0034 0032      | false\nr2       | José-42          | 004A 006F 0073 0065 0301 002D 0034 0032 | José-42          | 004A 006F 0073 00E9 002D 0034 0032      | true"
+          }
+        ]
+      },
+      {
+        "id": "a-diagnostic-that-does-not-depend-on-screenshots",
+        "heading": "A diagnostic that does not depend on screenshots",
+        "paragraphs": [
+          "A reliable diagnostic should show the value, the code points, and the normalized value together. Screenshots are weak evidence because rendering engines, fonts, and copy-paste behavior can obscure the original representation. Code point inspection is stronger because it identifies exactly what the equality operator is comparing.",
+          "A minimal investigation can follow four steps. First, select a small set of failing pairs that look identical to the business user. Second, print the raw code point sequence for each value. Third, compute the chosen normalized value and its code point sequence. Fourth, compare group counts before and after normalization. If the raw code points differ and the normalized code points match, the failure is a representation-boundary issue.",
+          "There is also an important counterexample. Unicode normalization is not a universal lookalike detector. The Latin capital letter A, U+0041, and the Greek capital letter Alpha, U+0391, can look very similar in some fonts, but NFC does not make them equal. The same caution applies to many punctuation marks and symbols that are visually confusable but semantically different. If your problem is spoofing, fraud, or broad visual similarity, normalization alone is not the whole control.",
+          "For matching keys, this means the diagnostic should classify outcomes. Canonically equivalent strings that normalize to the same value belong in the normalization path. Visually similar strings that remain different after normalization need a different policy: reject them, map them through a domain-specific reference table, test them with a confusables mechanism, or keep them distinct. Do not expand the normalization rule until it silently merges identifiers that the business considers different."
+        ],
+        "bullets": [
+          "Good evidence: original value, original code points, normalized value, normalized code points, and group-count difference.",
+          "Weak evidence: two screenshots or two pasted strings that look the same in one editor.",
+          "Counterexample: U+0041 Latin A and U+0391 Greek Alpha can look alike but are not made equal by NFC.",
+          "Operational rule: normalization fixes canonical representation differences; it does not define every possible identifier-equivalence policy."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "where-to-put-the-boundary-in-a-pipeline",
+        "heading": "Where to put the boundary in a pipeline",
+        "paragraphs": [
+          "Place Unicode normalization at an explicit boundary between ingestion and analytical use. The raw landing zone should not be the only place where equality semantics are defined. File formats, JSON parsers, databases, and BI tools may preserve, validate, encode, or transform representations in different ways, but they do not replace a documented key rule.",
+          "For example, JSON can carry strings that contain either precomposed characters or combining sequences. PostgreSQL documents separate json and jsonb types with different storage behaviors: json stores an exact copy of the input text, while jsonb stores a decomposed binary format and does not preserve semantically insignificant details such as whitespace or object-key order. That is a storage and processing distinction, not a full matching-key policy.",
+          "Parquet also illustrates the boundary. Its STRING logical type annotates a BYTE_ARRAY value as a UTF-8 encoded character string, and the documented string sort order is unsigned byte-wise comparison. The Parquet Variant encoding likewise requires string values to be UTF-8 encoded. Those format rules are important, but they still do not prove that a column is already in the normalization form your analytical model expects.",
+          "A durable contract is easier to operate than connector-specific folklore. Define the normalization form for each matching key. Materialize the normalized key in a named column. Add a validation check that records whether the value changed. Test uniqueness and foreign-key assumptions against the normalized column. Keep the raw value available for replay and dispute resolution.",
+          "The tradeoff is that normalization can create collisions. In the example, that collision is intended: two representations of José-42 collapse to one analytical key. In other domains, a collision may reveal an upstream data quality issue or a business-rule gap. The correct response is not to abandon normalization; it is to make collision handling part of the model. Common options include rejecting the row, routing it to stewardship, adding a source-system qualifier, or maintaining a crosswalk table."
+        ],
+        "bullets": [
+          "Normalize once, close to ingestion, and publish the normalized key for downstream joins.",
+          "Keep the raw payload so that representation changes remain explainable.",
+          "Do not assume JSON, Parquet, a database column type, or a BI tool has chosen your equality semantics for you.",
+          "Track collisions after normalization because they are meaningful modeling events."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "implementation-checklist",
+        "heading": "Implementation checklist",
+        "paragraphs": [
+          "The following checklist is intentionally narrow. It is not a full Unicode security program, a collation guide, or a case-folding guide. It only covers the representation problem where visually identical strings compare differently because their Unicode sequences differ.",
+          "Start by naming the affected keys. Customer names, product names, email local parts, and free-form external IDs have different business semantics, so avoid one universal rule unless the domain supports it. For each key, decide which Unicode normalization form is accepted for analytical matching and document why that form is appropriate.",
+          "Next, create the analytical columns. At minimum, store key_raw and key_normalized. For diagnosability, also store key_raw_code_points or make it easy to compute in a profiling job. Add normalization_form, normalization_changed, and validation_status when the key is important enough to audit.",
+          "Finally, update tests and joins. Tests should include at least one fixture like the hypothetical José example where raw equality fails and normalized equality succeeds. Joins should reference the normalized key explicitly. Dashboards and exports may display the original value, the normalized value, or both, but they should not hide the distinction from data operators."
+        ],
+        "bullets": [
+          "Pick the key, not just the tool: decide which fields require a normalization rule.",
+          "Pick the form: document NFC, NFKC, or another explicit Unicode normalization form with domain-specific justification.",
+          "Materialize the result: expose a normalized key column instead of repeating ad hoc expressions.",
+          "Prove the behavior: include a fixture with U+00E9 and U+0065 U+0301 that has the expected match result.",
+          "Monitor collisions: normalization can turn multiple raw strings into one analytical key, and that deserves a policy."
+        ],
+        "codeExamples": []
+      }
+    ],
+    "takeaways": [
+      "Two strings can render the same and still compare differently because Unicode permits different code point sequences for canonically equivalent text.",
+      "Model raw payloads and validated analytical keys separately: preserve the source value, but join on a documented normalized representation.",
+      "Use code point diagnostics, not screenshots, to prove the issue and to distinguish canonical normalization problems from broader visual-confusable problems.",
+      "Normalization should be an explicit pipeline boundary with collision handling, not an accidental behavior of a file format, database, connector, or BI tool."
+    ],
+    "sources": [
+      {
+        "title": "UAX #15: Unicode Normalization Forms",
+        "url": "https://www.unicode.org/reports/tr15/"
+      },
+      {
+        "title": "Character Model for the World Wide Web: String Matching",
+        "url": "https://www.w3.org/TR/charmod-norm/"
+      },
+      {
+        "title": "UTS #39: Unicode Security Mechanisms",
+        "url": "https://unicode.org/reports/tr39/"
+      },
+      {
+        "title": "PostgreSQL: Documentation: 19: 8.14. JSON Types",
+        "url": "https://www.postgresql.org/docs/current/datatype-json.html"
+      },
+      {
+        "title": "Logical Types | Parquet",
+        "url": "https://parquet.apache.org/docs/file-format/types/logicaltypes/"
+      },
+      {
+        "title": "Variant Type | Parquet",
+        "url": "https://parquet.apache.org/docs/file-format/types/variantencoding/"
+      }
+    ],
+    "requiresVerification": false,
+    "verificationNotes": []
+  },
+  {
+    "slug": "case-folding-versus-lowercasing-identifiers",
+    "title": "Case folding versus lowercasing identifiers",
+    "description": "A practical guide to choosing identifier normalization rules without erasing language-sensitive distinctions or losing the raw source value.",
+    "primaryKeyword": "Case folding versus lowercasing identifiers",
+    "relatedKeywords": [
+      "Case folding versus lowercasing identifiers"
+    ],
+    "category": "Data Modeling",
+    "level": "Intermediate",
+    "readTime": "8 min",
+    "datePublished": "2026-12-08",
+    "dateModified": "2026-12-08",
+    "canonicalUrl": "https://jwatterson.com/writing/case-folding-versus-lowercasing-identifiers",
+    "status": "published",
+    "sourceHash": "b2851e27ae2ab984",
+    "lead": "Lowercasing an identifier feels harmless until it becomes the step that merges two different customers, splits one customer across systems, or makes an audit trail impossible to reconcile. The safer pattern is to keep the raw payload intact, then build a validated analytical representation with an explicit normalization rule for each identifier field. Case folding, lowercasing, ASCII-only conversion, locale-aware handling, and exact matching are different choices. Treat them as modeling decisions, not string-cleaning chores.",
+    "sections": [
+      {
+        "id": "why-lowercasing-is-not-a-policy",
+        "heading": "Why lowercasing is not a policy",
+        "paragraphs": [
+          "Practitioners often normalize identifiers because joins, deduplication, search, and aggregations need stable keys. The mistake is to reach for a single operation such as lower(identifier) and apply it everywhere. That operation answers only one narrow implementation question: what does this runtime produce after applying its lowercase mapping? It does not answer the modeling question: which source values are supposed to identify the same thing?",
+          "Identifiers are not all the same. A partner account token may be an opaque value where AbC123 and abc123 are different identifiers because the issuing system says they are. A promotion code may be intentionally case-insensitive but restricted to ASCII letters and digits. A user-entered handle may require Unicode-aware caseless matching. A regional customer code may depend on a locale-specific alphabet where a default mapping is not acceptable. The field’s contract should choose the rule.",
+          "Case folding is designed for caseless matching. It is not merely lowercasing with a different name. The Unicode Standard describes case folding as mapping characters of different case to a single form so that case differences are erased for matching. The Unicode case-folding data also allows full mappings where string length can grow. A common example is the German sharp s: Straße and STRASSE can fold to the same caseless form under full case folding. That may be exactly right for a search key or a username policy that promises Unicode caseless matching. It may be wrong for an opaque supplier identifier where those strings were issued as distinct values.",
+          "Language-sensitive cases make the blanket rule even riskier. Turkish dotted and dotless I are the usual warning sign: I, i, İ, and ı are not interchangeable in all language contexts. Unicode’s default case folding is locale-independent, with optional alternate Turkic mappings, so it should not be treated as a substitute for a field-specific language policy. The practical response is not to become a Unicode specialist for every pipeline. It is to stop pretending that one global lowercase rule is a data model."
+        ],
+        "bullets": [
+          "Use exact matching for opaque identifiers issued by another system unless the contract says otherwise.",
+          "Use ASCII-only normalization for fields whose business rule explicitly limits values to ASCII, such as many coupon, SKU, or internal code formats.",
+          "Use Unicode case folding for fields whose policy is Unicode caseless matching, and document the Unicode version and rule used.",
+          "Escalate locale-dependent identifiers to a field-specific rule instead of applying default lowercasing."
+        ],
+        "codeExamples": []
+      },
+      {
+        "id": "raw-payload-and-analytical-representation",
+        "heading": "Separate the raw payload from the validated representation",
+        "paragraphs": [
+          "The representation boundary is the core pattern: store the raw payload as received, then create an analytical representation that says what was accepted, rejected, preserved, or normalized. Do not overwrite the only copy of the source identifier with a normalized value.",
+          "A raw payload is evidence. It lets you answer questions such as: what did the mobile app send, what did the partner API send, and what value appeared in the event before validation? The analytical representation is a model. It should contain columns that make normalization explicit: the raw value, the identifier type, the rule applied, the canonical value if one exists, the validation status, and any collision group detected during processing.",
+          "This boundary matters because storage formats and database types have their own representation behavior. PostgreSQL 18 documents that json stores an exact copy of the input text and preserves whitespace, object-key order, and duplicate object keys, while jsonb stores a decomposed binary representation and does not preserve those details. Columnar analytical formats such as Parquet are useful for the validated representation because Parquet is designed around columns, row groups, file metadata, and typed physical/logical representations rather than byte-for-byte preservation of the original source message. The storage choice is secondary to the modeling principle: raw input and modeled key are not the same artifact.",
+          "For data engineering teams, this also creates an operational advantage. A rejected value does not disappear. A collision can be investigated without asking an upstream team to replay old events. A normalization rule can be changed prospectively while older canonical values remain explainable because each row records the rule version that produced them."
+        ],
+        "bullets": [
+          "Raw layer: preserve the received identifier and enough context to trace its source.",
+          "Validation layer: classify each identifier field and apply the selected rule.",
+          "Analytical layer: join on canonical values only when the rule says canonical values represent the same entity.",
+          "Audit layer: retain the rule identifier and validation status so future readers know why a value matched or did not match."
+        ],
+        "codeExamples": [
+          {
+            "language": "text",
+            "code": "Illustrative representation boundary\n\nraw_customer_event\n- ingest_event_id\n- received_at\n- source_system\n- payload_text_or_raw_json\n\nvalidated_customer_identifier\n- ingest_event_id\n- source_system\n- identifier_name\n- identifier_raw\n- identifier_profile\n- normalization_rule_id\n- identifier_canonical\n- validation_status\n- validation_message"
+          }
+        ]
+      },
+      {
+        "id": "worked-hypothetical-customer-example",
+        "heading": "Worked example with hypothetical customer identifiers",
+        "paragraphs": [
+          "Consider a hypothetical retail customer-event feed. The raw events include a loyalty account identifier, a coupon code, and a user handle. The tempting implementation lowercases all three and joins on the result. That is easy, but it confuses three different contracts.",
+          "Assume the following field rules. loyalty_account_id is issued by an external loyalty platform and is opaque; the pipeline must preserve case and compare exact values. coupon_code is defined by the retailer as ASCII case-insensitive; SAVE10 and save10 are the same coupon, but non-ASCII letters are invalid. user_handle is defined by the application as Unicode caseless; users cannot register handles that differ only by the chosen Unicode case-folding rule.",
+          "Now use seven hypothetical raw values. For loyalty_account_id, AbC123 and abc123 must remain separate because the field contract says the value is opaque. For coupon_code, SAVE10 and save10 should merge because the retailer defined that field as ASCII case-insensitive. For user_handle, Straße and STRASSE should collide under a full Unicode case-folding policy because ß can fold to ss. For a handle such as İpek, the default full case-folded form begins with i followed by a combining dot above, not a plain ASCII i; the pipeline should not pretend that a generic lowercase display form is a safe identifier unless the application policy explicitly says how that form is handled.",
+          "The output below is not the only possible model, and it is illustrative rather than executed code. The important point is that the same raw string operation is not applied everywhere. Each identifier is interpreted through its field contract."
+        ],
+        "bullets": [],
+        "codeExamples": [
+          {
+            "language": "text",
+            "code": "Hypothetical raw values\n\nrow | identifier_name     | identifier_raw\n1   | loyalty_account_id  | AbC123\n2   | loyalty_account_id  | abc123\n3   | coupon_code         | SAVE10\n4   | coupon_code         | save10\n5   | user_handle         | Straße\n6   | user_handle         | STRASSE\n7   | user_handle         | İpek\n\nIllustrative validated analytical representation\n\nrow | identifier_name     | profile                  | rule_id             | canonical_value | status\n1   | loyalty_account_id  | opaque_exact             | preserve_exact_v1   | AbC123           | valid\n2   | loyalty_account_id  | opaque_exact             | preserve_exact_v1   | abc123           | valid\n3   | coupon_code         | ascii_case_insensitive   | ascii_upper_v1      | SAVE10           | valid\n4   | coupon_code         | ascii_case_insensitive   | ascii_upper_v1      | SAVE10           | valid\n5   | user_handle         | unicode_case_insensitive | unicode_casefold_v1 | strasse          | valid\n6   | user_handle         | unicode_case_insensitive | unicode_casefold_v1 | strasse          | collision\n7   | user_handle         | unicode_case_insensitive | unicode_casefold_v1 | i̇pek            | valid, review if locale-specific policy is required"
+          }
+        ]
+      },
+      {
+        "id": "a-practical-decision-framework",
+        "heading": "A practical decision framework",
+        "paragraphs": [
+          "Start by asking who owns the identifier. If another system issues the value and its contract does not promise case-insensitive equivalence, treat it as opaque. Store it exactly and join exactly. This is the safest default for account IDs, order IDs, access tokens, partner references, and integration keys.",
+          "Next, ask whether the field has a restricted alphabet. Many operational codes are not natural-language strings at all. If the business rule says the value is limited to A through Z, digits, hyphen, and underscore, then an ASCII-only normalization rule is easier to reason about than Unicode lowercasing. Rejecting unexpected characters is better than silently making them look valid.",
+          "Then identify fields that intentionally support human-language input. Usernames, handles, and search keys can need Unicode-aware caseless matching. For these fields, case folding is usually a better conceptual fit than naive lowercasing because the goal is equality under a caseless policy, not display formatting. The pipeline should still record the raw display value separately because users may expect to see the spelling they entered.",
+          "Finally, mark locale-dependent fields explicitly. If the meaning of I, İ, i, and ı matters because of a Turkish-language business rule, a generic default case-folded key is not a substitute for a locale-aware policy. In many analytical systems, the right first move is to classify such values as requiring field-specific handling rather than forcing them through a global normalizer."
+        ],
+        "bullets": [
+          "Question 1: Is the identifier opaque? If yes, preserve exact.",
+          "Question 2: Is the allowed alphabet ASCII by contract? If yes, validate first, then use ASCII normalization.",
+          "Question 3: Is the policy Unicode caseless matching? If yes, use case folding and collision checks.",
+          "Question 4: Is equivalence language- or locale-specific? If yes, define a field-specific rule and do not use a global lowercase fallback."
+        ],
+        "codeExamples": [
+          {
+            "language": "text",
+            "code": "Illustrative normalization routing pseudocode\n\nfunction normalize_identifier(name, raw_value):\n    profile = lookup_identifier_profile(name)\n\n    if profile == \"opaque_exact\":\n        return canonical(raw_value, \"preserve_exact_v1\", \"valid\")\n\n    if profile == \"ascii_case_insensitive\":\n        if not matches(raw_value, \"^[A-Za-z0-9_-]+$\"):\n            return canonical(null, \"ascii_upper_v1\", \"invalid_non_ascii_or_symbol\")\n        return canonical(ascii_upper(raw_value), \"ascii_upper_v1\", \"valid\")\n\n    if profile == \"unicode_case_insensitive\":\n        return canonical(unicode_casefold(raw_value), \"unicode_casefold_v1\", \"valid_pending_collision_check\")\n\n    if profile == \"locale_dependent\":\n        return canonical(null, \"manual_or_locale_rule_required\", \"needs_rule\")\n\n    return canonical(null, \"unknown_identifier_profile\", \"invalid_configuration\")"
+          }
+        ]
+      },
+      {
+        "id": "diagnostics-before-you-trust-the-key",
+        "heading": "Diagnostics before you trust the key",
+        "paragraphs": [
+          "A normalization rule is incomplete until it has diagnostics. The first diagnostic is a collision report: group by identifier_name, rule_id, and canonical_value, then count distinct raw values. Collisions are expected for case-insensitive fields, but they should be reviewed by field. A coupon collision between SAVE10 and save10 is normal. A loyalty-account collision caused by lowercasing would be a modeling bug if the field is opaque.",
+          "The second diagnostic is a rejection report. Count invalid values by source system and identifier name. If a coupon code field suddenly receives non-ASCII characters, that may be an upstream validation issue, a legitimate product expansion, or an attack surface. The analytical table should make that visible instead of hiding it inside a transformed key.",
+          "The third diagnostic is a rule coverage report. Every identifier field used for joins should have a profile. Unknown fields should not quietly inherit a default lowercase rule. A missing rule is a schema governance problem, not an invitation to guess.",
+          "The fourth diagnostic is a reversibility check. You do not need the canonical value to be reversible, but you do need the pipeline to retain the raw value. If an analyst sees canonical user_handle strasse, they should be able to inspect whether the raw value was Straße, STRASSE, or another spelling that folded to the same key. Without that boundary, debugging turns into archaeology."
+        ],
+        "bullets": [
+          "Collision report: which raw values map to the same canonical value?",
+          "Rejection report: which values failed the field’s validation rule?",
+          "Coverage report: which identifier fields lack a declared profile?",
+          "Traceability report: can every canonical value be traced back to the raw payload and rule version?"
+        ],
+        "codeExamples": [
+          {
+            "language": "sql",
+            "code": "-- Illustrative query; adapt table and status names to the implemented model.\nselect\n  identifier_name,\n  normalization_rule_id,\n  identifier_canonical,\n  count(*) as row_count,\n  count(distinct identifier_raw) as distinct_raw_values\nfrom validated_customer_identifier\nwhere validation_status in ('valid', 'collision', 'valid_pending_collision_check')\ngroup by identifier_name, normalization_rule_id, identifier_canonical\nhaving count(distinct identifier_raw) > 1\norder by identifier_name, row_count desc;"
+          }
+        ]
+      },
+      {
+        "id": "what-to-document",
+        "heading": "What to document in the data contract",
+        "paragraphs": [
+          "The documentation does not need to be long, but it must be specific. For each identifier, define its owner, allowed characters, equivalence rule, canonicalization rule, collision behavior, raw-value retention requirement, and rule version. The equivalence rule is the most important part: it says when two values refer to the same thing. The string function is only the implementation of that decision.",
+          "For example, a coupon_code contract might say: values are ASCII letters, digits, hyphen, and underscore; comparison is case-insensitive within ASCII; canonical form is uppercase ASCII; invalid characters are rejected; raw values are retained for audit. A user_handle contract might say: display spelling is preserved; registration uniqueness uses Unicode full case folding under a named Unicode version; folded collisions are rejected at registration; raw and folded values are both stored. A partner_account_id contract might say: value is opaque; no case conversion is allowed; joins use exact matching only.",
+          "This approach prevents a common data platform failure mode: the same identifier is normalized differently in ingestion, warehouse modeling, reverse ETL, and application exports. When the rule is a named part of the representation, teams can reason about it, test it, version it, and change it deliberately."
+        ],
+        "bullets": [],
+        "codeExamples": []
+      }
+    ],
+    "takeaways": [
+      "Lowercasing is a string operation, not an identifier policy. Choose the equivalence rule first, then implement the matching key.",
+      "Keep the raw payload separate from the validated analytical representation so normalization decisions remain auditable and reversible at the data-lineage level.",
+      "Use exact matching for opaque identifiers, ASCII-only normalization for ASCII-constrained codes, Unicode case folding for explicit caseless policies, and field-specific handling for locale-dependent identifiers.",
+      "Add collision, rejection, coverage, and traceability diagnostics before trusting normalized identifiers in joins or deduplication."
+    ],
+    "sources": [
+      {
+        "title": "Chapter 5 – Unicode 18.0.0",
+        "url": "https://www.unicode.org/versions/Unicode18.0.0/core-spec/chapter-5/"
+      },
+      {
+        "title": "Chapter 3 – Unicode 18.0.0",
+        "url": "https://www.unicode.org/versions/Unicode18.0.0/core-spec/chapter-3/"
+      },
+      {
+        "title": "Unicode Character Database: CaseFolding-18.0.0.txt",
+        "url": "https://www.unicode.org/Public/18.0.0/ucd/CaseFolding.txt"
+      },
+      {
+        "title": "PostgreSQL: Documentation: 18: 8.14. JSON Types",
+        "url": "https://www.postgresql.org/docs/18/datatype-json.html"
+      },
+      {
+        "title": "Overview | Parquet",
+        "url": "https://parquet.apache.org/docs/overview/"
+      },
+      {
+        "title": "File Format | Parquet",
+        "url": "https://parquet.apache.org/_print/docs/file-format/"
+      }
+    ],
+    "requiresVerification": false,
+    "verificationNotes": []
+  }
+]

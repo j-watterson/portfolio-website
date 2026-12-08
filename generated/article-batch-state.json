@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "phase": "active",
+  "phase": "finalized",
   "batchId": "batch_6b178ec23ec88190b26332cbf97d419b",
   "inputFileId": "file-LGVRgW4QZz7ffXXrDRQFaj",
   "model": "gpt-5.5",
@@ -20,11 +20,42 @@
     "case-folding-versus-lowercasing-identifiers"
   ],
   "submittedAt": "2026-12-08T04:59:46.353Z",
-  "batchStatus": "validating",
-  "outputFileId": null,
+  "batchStatus": "completed",
+  "outputFileId": "file-KCfQ6nQ5sFsgjxoWR3aa1c",
   "errorFileId": null,
-  "successfulCount": 0,
-  "failedCount": 0,
-  "publishedCount": 0,
-  "failures": []
+  "successfulCount": 10,
+  "failedCount": 5,
+  "publishedCount": 5,
+  "failures": [
+    {
+      "customId": "article-missing-measurements-versus-measured-zero",
+      "code": "editorial_retry",
+      "message": "Editor cited a source absent from its search evidence"
+    },
+    {
+      "customId": "article-effective-time-versus-recorded-time",
+      "code": "editorial_retry",
+      "message": "Editor cited a source absent from its search evidence"
+    },
+    {
+      "customId": "article-date-only-fields-versus-midnight-timestamps",
+      "code": "editorial_retry",
+      "message": "Editor cited a source absent from its search evidence"
+    },
+    {
+      "customId": "article-ordering-events-with-identical-timestamps",
+      "code": "editorial_retry",
+      "message": "Editor cited a source absent from its search evidence"
+    },
+    {
+      "customId": "article-temporal-gap-detection-in-status-histories",
+      "code": "editorial_retry",
+      "message": "Editor cited a source absent from its search evidence"
+    }
+  ],
+  "finalizedAt": "2026-12-08T08:48:00.793Z",
+  "automaticReview": true,
+  "retryCount": 5,
+  "reviewCount": 0,
+  "reviewSlugs": []
 }
