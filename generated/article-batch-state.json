@@ -1,56 +1,30 @@
 {
   "version": 1,
-  "phase": "finalized",
-  "batchId": "batch_6b0e6e51ff90819086270e3767924aef",
-  "inputFileId": "file-SxjppXpRhWrh8iQnpaj1B5",
+  "phase": "active",
+  "batchId": "batch_6b178ec23ec88190b26332cbf97d419b",
+  "inputFileId": "file-LGVRgW4QZz7ffXXrDRQFaj",
   "model": "gpt-5.5",
   "topicCount": 10,
-  "submissionWeek": "2026-11-30",
+  "submissionWeek": "2026-12-07",
   "submittedThisWeek": 10,
   "topicSlugs": [
-    "geometric-means-for-compounded-growth",
     "missing-measurements-versus-measured-zero",
-    "timestamp-precision-across-system-boundaries",
-    "clock-skew-in-distributed-event-logs",
-    "late-arriving-data-in-closed-reporting-periods",
     "effective-time-versus-recorded-time",
-    "bitemporal-data-modeling",
     "time-zone-identifiers-versus-fixed-offsets",
-    "elapsed-duration-versus-calendar-duration",
-    "date-only-fields-versus-midnight-timestamps"
+    "date-only-fields-versus-midnight-timestamps",
+    "epoch-units-and-timestamp-conversion",
+    "ordering-events-with-identical-timestamps",
+    "temporal-gap-detection-in-status-histories",
+    "overlapping-validity-intervals",
+    "unicode-normalization-in-matching-keys",
+    "case-folding-versus-lowercasing-identifiers"
   ],
-  "submittedAt": "2026-12-01T06:50:58.096Z",
-  "batchStatus": "completed",
-  "outputFileId": "file-BPYs6bNtEY3FSADG9cuHZG",
+  "submittedAt": "2026-12-08T04:59:46.353Z",
+  "batchStatus": "validating",
+  "outputFileId": null,
   "errorFileId": null,
-  "successfulCount": 10,
-  "failedCount": 4,
-  "publishedCount": 6,
-  "failures": [
-    {
-      "customId": "article-missing-measurements-versus-measured-zero",
-      "code": "editorial_retry",
-      "message": "Editor cited a source absent from its search evidence"
-    },
-    {
-      "customId": "article-effective-time-versus-recorded-time",
-      "code": "editorial_retry",
-      "message": "Editor cited a source absent from its search evidence"
-    },
-    {
-      "customId": "article-time-zone-identifiers-versus-fixed-offsets",
-      "code": "editorial_retry",
-      "message": "Editor cited a source absent from its search evidence"
-    },
-    {
-      "customId": "article-date-only-fields-versus-midnight-timestamps",
-      "code": "editorial_retry",
-      "message": "Editor cited a source absent from its search evidence"
-    }
-  ],
-  "finalizedAt": "2026-12-02T00:35:51.519Z",
-  "automaticReview": true,
-  "retryCount": 4,
-  "reviewCount": 0,
-  "reviewSlugs": []
+  "successfulCount": 0,
+  "failedCount": 0,
+  "publishedCount": 0,
+  "failures": []
 }
